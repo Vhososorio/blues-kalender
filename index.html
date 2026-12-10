@@ -86,6 +86,7 @@ select[multiple]{min-height:120px}
       <button class="primary" id="mainBtn">Entrar</button>
     </div>
     <p style="margin:12px 0 0"><a href="#" id="toggleMode" style="color:var(--accent)">Ainda não tenho conta — criar conta</a></p>
+    <p style="margin:6px 0 0"><a href="#" id="forgot" style="color:var(--accent)">Esqueci a palavra-passe</a></p>
     <p class="msg" id="loginMsg"></p>
   </section>
 
@@ -233,17 +234,60 @@ function setMode(m) {
     : 'Ainda não tenho conta — criar conta';
   msg('');
 }
-document.getElementById('mainBtn').onclick = () => (mode === 'signup' ? signUp() : signIn());
+document.getElementById('mainBtn').onclick = () => {
+  if (recovering) saveNewPassword();
+  else if (mode === 'signup') signUp();
+  else signIn();
+};
+document.getElementById('forgot').onclick = e => { e.preventDefault(); sendReset(); };
 document.getElementById('toggleMode').onclick = e => {
   e.preventDefault();
   setMode(mode === 'signup' ? 'signin' : 'signup');
 };
 document.getElementById('logout').onclick = () => sb.auth.signOut();
 
-sb.auth.onAuthStateChange((_event, session) => {
-  if (session) start(session.user.id);
-  else { started = false; me = null; showLogin(); }
+let recovering = false;
+
+sb.auth.onAuthStateChange((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    // Veio do link do e-mail: pede a nova palavra-passe
+    recovering = true;
+    showLogin();
+    setRecoveryUI(true);
+    msg('Escreve a nova palavra-passe.');
+    return;
+  }
+  if (session && !recovering) start(session.user.id);
+  else if (!session) { started = false; me = null; showLogin(); }
 });
+
+function setRecoveryUI(on) {
+  document.getElementById('nameRow').hidden = true;
+  document.getElementById('toggleMode').hidden = on;
+  document.getElementById('forgot').hidden = on;
+  document.getElementById('mainBtn').textContent = on ? 'Guardar nova palavra-passe' : 'Entrar';
+  if (!on) setMode('signin');
+}
+
+async function sendReset() {
+  const email = document.getElementById('email').value.trim();
+  if (!email) { msg('Escreve primeiro o e-mail.'); return; }
+  msg('A enviar o link...');
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: 'https://vhososorio.github.io/blues-kalender/' });
+  if (error) { msg(error.message); return; }
+  msg('Se o e-mail existir, vai receber um link para mudar a palavra-passe.');
+}
+
+async function saveNewPassword() {
+  const password = document.getElementById('password').value;
+  if (password.length < 6) { msg('A palavra-passe tem de ter pelo menos 6 caracteres.'); return; }
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) { msg(error.message); return; }
+  recovering = false;
+  setRecoveryUI(false);
+  const { data } = await sb.auth.getSession();
+  if (data.session) start(data.session.user.id);
+}
 
 // ----- dados -----
 async function start(userId) {
