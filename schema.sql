@@ -155,3 +155,23 @@ create policy "notifications admin insert" on notifications for insert to authen
   with check (public.is_admin());
 
 -- A vista day_roster herda as regras das tabelas base (shifts/shift_assignments/profiles).
+
+-- ===== Horas registadas por cada pessoa (BLUES ou VFL) =====
+create table if not exists public.work_logs (
+  id uuid primary key default gen_random_uuid(),
+  profile_id uuid not null references public.profiles(id) on delete cascade,
+  day date not null,
+  location_id text not null references public.locations(id),
+  start_time time not null,
+  end_time time not null,
+  created_at timestamptz not null default now(),
+  unique (profile_id, day)
+);
+alter table public.work_logs enable row level security;
+create policy "work_logs read" on public.work_logs for select to authenticated using (true);
+create policy "work_logs own insert" on public.work_logs for insert to authenticated
+  with check (profile_id = auth.uid());
+create policy "work_logs own update" on public.work_logs for update to authenticated
+  using (profile_id = auth.uid()) with check (profile_id = auth.uid());
+create policy "work_logs own delete" on public.work_logs for delete to authenticated
+  using (profile_id = auth.uid());

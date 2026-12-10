@@ -2,154 +2,151 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f5f7">
 <title>BLUES / VFL Kalender</title>
 <style>
-:root{--bg:#f6f4ef;--card:#ffffff;--ink:#1d1d1b;--muted:#6b6b66;--line:#e2dfd6;--accent:#1f4e79;--danger:#b3261e;--ok:#2e7d32;--today:#fff4d6;
-  --blues:#dbe7f5;--blues-ink:#1f4e79;--vfl:#f7e3c6;--vfl-ink:#7a4a12;--open:#eeeeee}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#15151a;--card:#1e1e25;--ink:#f1f1f1;--muted:#9a9aa3;--line:#33333c;--accent:#4d7fb5;--danger:#ff8a80;--ok:#81c784;--today:#3a3320;
-  --blues:#26364a;--blues-ink:#cfe2fa;--vfl:#4a3a22;--vfl-ink:#f5dcb3;--open:#2a2a31}}
+:root{
+  --bg:#f5f5f7;--card:#ffffff;--ink:#1c1c1e;--muted:#8e8e93;--line:#e5e5ea;
+  --accent:#5e5ce6;--accent-ink:#ffffff;--danger:#ff3b30;--ok:#34c759;
+  --blues:#0a84ff;--vfl:#ff9f0a;--soft:#ececf1;
+  --shadow:0 1px 2px rgba(0,0,0,.05),0 6px 20px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#000000;--card:#1c1c1e;--ink:#f2f2f7;--muted:#8e8e93;--line:#2c2c2e;
+    --accent:#7d7aff;--soft:#2c2c2e;--shadow:none;
+  }
+}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
-header{padding:14px 16px;background:var(--accent);color:#fff;display:flex;align-items:center;gap:10px}
-header h1{margin:0;font-size:20px;flex:1}
-header span{font-size:13px;opacity:.9}
-.wrap{padding:12px;max-width:1100px;margin:0 auto}
-.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
-.bar .grow{flex:1}
-button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 11px;border-radius:8px;cursor:pointer}
-button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-button.x{color:var(--danger);padding:2px 8px}
-button.ok{color:var(--ok)}
-h2.title{font-size:18px;margin:4px 0;text-transform:capitalize;min-width:140px;text-align:center}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;overflow-x:auto}
-.login{max-width:420px;margin:30px auto;overflow:visible}
-.login label{margin-bottom:10px}
-.msg{color:var(--danger);font-size:13px;min-height:18px}
-.grid7{display:grid;grid-template-columns:repeat(7,minmax(70px,1fr))}
-.head div{font-size:12px;color:var(--muted);text-align:center;padding:4px 0;font-weight:600}
-.cell{min-height:86px;border:1px solid var(--line);padding:4px;cursor:pointer;border-radius:4px}
-.cell.dim{opacity:.4}
-.cell.today,.col.today{background:var(--today)}
-.num{font-size:13px;font-weight:600;margin-bottom:3px}
-.mini{font-size:11px;border-radius:4px;padding:1px 4px;margin-bottom:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.mini.open{background:var(--open);font-style:italic}
-.more{font-size:11px;color:var(--muted)}
-.week{display:grid;grid-template-columns:repeat(7,minmax(130px,1fr));gap:6px;min-width:910px}
-.col{border:1px solid var(--line);border-radius:6px;padding:6px;min-height:200px;cursor:pointer}
-.colhead{font-size:13px;font-weight:600;margin-bottom:6px;text-align:center}
-.chip{font-size:12px;border-radius:6px;padding:4px 6px;margin-bottom:4px;line-height:1.3}
-.chip.open{background:var(--open);font-style:italic}
-.chip small{opacity:.75}
-.none{color:var(--muted);font-size:13px;text-align:center;padding:12px}
-.big{padding:30px}
-.loc-BLUES{background:var(--blues);color:var(--blues-ink)}
-.loc-VFL{background:var(--vfl);color:var(--vfl-ink)}
-.avail{display:flex;gap:6px;flex-wrap:wrap;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:12px}
-.avail span{flex:1;font-size:14px}
-.shift{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:10px}
-.shift .sh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;padding:4px 6px;border-radius:6px}
-.shift .row{display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px dashed var(--line)}
-.assign{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:16px}
-summary{cursor:pointer;font-weight:600}
-.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end;margin-top:10px}
-label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
-input,select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-width:0;width:100%}
-select[multiple]{min-height:120px}
-.notif{font-size:14px;padding:6px 0;border-bottom:1px dashed var(--line)}
-.notif small{color:var(--muted)}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;min-height:100vh}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:11px 14px;background:var(--card);color:var(--ink);box-shadow:var(--shadow);-webkit-tap-highlight-color:transparent}
+button.primary{background:var(--accent);color:var(--accent-ink);font-weight:600;width:100%}
+button.ghost{background:transparent;box-shadow:none;color:var(--accent);font-weight:600}
+button.danger{background:transparent;box-shadow:none;color:var(--danger);font-weight:600;padding:6px 8px}
+button.icon{width:38px;height:38px;padding:0;border-radius:19px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;position:relative}
+button.okOn{background:var(--ok);color:#fff;font-weight:600}
+button.noOn{background:var(--danger);color:#fff;font-weight:600}
+input,select{font:inherit;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);min-width:0}
+label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:16px 18px 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:22px;margin:0;flex:1;font-weight:700;letter-spacing:-.3px}
+header .who{font-size:13px;color:var(--muted)}
+.badge{position:absolute;top:-2px;right:-2px;background:var(--danger);color:#fff;border-radius:9px;font-size:10px;min-width:18px;height:18px;line-height:18px;text-align:center;padding:0 4px;font-weight:700}
+
+.wrap{max-width:560px;margin:0 auto;padding:0 14px 40px}
+.card{background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:14px}
+
+.calhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 4px 12px}
+.calhead h2{margin:0;font-size:18px;text-transform:capitalize;font-weight:700;flex:1}
+.calhead .nav{display:flex;gap:6px}
+.calhead .nav button{padding:8px 12px;box-shadow:none;background:var(--soft)}
+
+.wk{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px}
+.d{aspect-ratio:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:12px;cursor:pointer;font-size:15px;font-weight:500;-webkit-tap-highlight-color:transparent}
+.d.out{color:var(--muted);opacity:.4}
+.d.sel{background:var(--soft)}
+.n{width:30px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center}
+.n.today{background:var(--accent);color:#fff;font-weight:700}
+.dots{display:flex;gap:3px;height:6px;align-items:center}
+.dot{width:5px;height:5px;border-radius:50%;display:inline-block}
+.dot.BLUES{background:var(--blues)}
+.dot.VFL{background:var(--vfl)}
+.dot.open{background:var(--muted)}
+
+.legend{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--muted);margin-top:12px}
+.legend span{display:flex;align-items:center;gap:6px}
+
+.backdrop{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:20}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:90vh;overflow:auto;background:var(--card);border-radius:24px 24px 0 0;z-index:21;padding:10px 18px 30px;box-shadow:0 -8px 30px rgba(0,0,0,.15);max-width:560px;margin:0 auto}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
+.sh-title{font-size:20px;margin:0 0 4px;font-weight:700;text-transform:capitalize}
+.sub{font-size:13px;color:var(--muted);margin-bottom:14px}
+.section{margin-top:20px}
+.section h3{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:0 0 8px;font-weight:600}
+
+.pill{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;background:var(--bg);margin-bottom:6px;font-size:15px}
+.pill .pn{flex:1;font-weight:500}
+.pill .pn.open{color:var(--muted);font-style:italic}
+.pill .time{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pill.me{outline:2px solid var(--accent)}
+.tag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;color:#fff;letter-spacing:.2px}
+.tag.BLUES{background:var(--blues)}
+.tag.VFL{background:var(--vfl)}
+
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:12px;padding:3px;gap:3px}
+.seg button{box-shadow:none;background:transparent;padding:10px;font-weight:600;color:var(--muted)}
+.seg button.on{background:var(--card);box-shadow:var(--shadow);color:var(--ink)}
+.seg button.on[data-loc="BLUES"]{color:var(--blues)}
+.seg button.on[data-loc="VFL"]{color:var(--vfl)}
+
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stack{display:flex;flex-direction:column;gap:10px}
+.prow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.shrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+.msg{color:var(--danger);font-size:13px;min-height:18px;margin:8px 0 0}
+.empty{color:var(--muted);font-size:14px;padding:6px 0}
+.login{max-width:420px;margin:30px auto}
+.login h2{margin:0 0 14px;font-size:20px}
+.link{background:none;box-shadow:none;color:var(--accent);padding:6px 0;font-weight:600;text-align:left}
 </style>
 </head>
 <body>
 <header>
-  <h1>BLUES / VFL Kalender</h1>
-  <span id="who"></span>
+  <h1>BLUES / VFL</h1>
+  <span class="who" id="who"></span>
+  <button class="icon" id="bell" hidden aria-label="Notificações">🔔<span class="badge" id="badge" hidden></span></button>
   <button id="logout" hidden>Sair</button>
 </header>
 
 <div class="wrap">
   <section id="login" class="card login">
     <h2>Entrar</h2>
-    <label>E-mail
-      <input id="email" type="email" autocomplete="email">
-    </label>
-    <label>Palavra-passe (mínimo 6 caracteres)
-      <input id="password" type="password" autocomplete="current-password">
-    </label>
-    <label id="nameRow" hidden>Nome
-      <input id="name" autocomplete="name">
-    </label>
-    <div class="form">
+    <div class="stack">
+      <label>E-mail<input id="email" type="email" autocomplete="email"></label>
+      <label>Palavra-passe (mínimo 6 caracteres)<input id="password" type="password" autocomplete="current-password"></label>
+      <label id="nameRow" hidden>Nome<input id="name" autocomplete="name"></label>
       <button class="primary" id="mainBtn">Entrar</button>
+      <button class="link" id="toggleMode">Ainda não tenho conta — criar conta</button>
+      <button class="link" id="forgot">Esqueci a palavra-passe</button>
     </div>
-    <p style="margin:12px 0 0"><a href="#" id="toggleMode" style="color:var(--accent)">Ainda não tenho conta — criar conta</a></p>
-    <p style="margin:6px 0 0"><a href="#" id="forgot" style="color:var(--accent)">Esqueci a palavra-passe</a></p>
     <p class="msg" id="loginMsg"></p>
   </section>
 
   <section id="app" hidden>
-    <div class="bar">
-      <button data-view="month">Mês</button>
-      <button data-view="week">Semana</button>
-      <button data-view="day">Dia</button>
-      <span class="grow"></span>
-      <button data-filt="ALL">Todos</button>
-      <button data-filt="BLUES">BLUES</button>
-      <button data-filt="VFL">VFL</button>
-    </div>
-    <div class="bar">
-      <button data-nav="prev">◀</button>
-      <h2 class="title" id="title"></h2>
-      <button data-nav="next">▶</button>
-      <button data-nav="today">Hoje</button>
-    </div>
-
-    <div class="card" id="cal"></div>
-
-    <details id="adminBox" hidden>
-      <summary>Administração: criar turno</summary>
-      <div class="form">
-        <label>Local
-          <select id="fLoc"><option>BLUES</option><option>VFL</option></select>
-        </label>
-        <label>Data
-          <input type="date" id="fDate">
-        </label>
-        <label>Início
-          <input type="time" id="fStart" value="18:00">
-        </label>
-        <label>Fim (após 00:00 = dia seguinte)
-          <input type="time" id="fEnd" value="02:00">
-        </label>
-        <label>Pessoas necessárias
-          <input type="number" id="fNeeded" min="1" value="2">
-        </label>
-        <label>Pessoas (Ctrl/Cmd para várias)
-          <select id="fPeople" multiple></select>
-        </label>
+    <div class="card">
+      <div class="calhead">
+        <h2 id="title"></h2>
+        <div class="nav">
+          <button data-nav="prev" aria-label="Mês anterior">‹</button>
+          <button data-nav="today">Hoje</button>
+          <button data-nav="next" aria-label="Mês seguinte">›</button>
+        </div>
       </div>
-      <div class="form">
-        <button class="primary" id="createShift">Criar turno</button>
+      <div class="wk" id="wk"></div>
+      <div class="grid" id="grid"></div>
+      <div class="legend">
+        <span><i class="dot BLUES"></i>BLUES</span>
+        <span><i class="dot VFL"></i>VFL</span>
+        <span><i class="dot open"></i>Vaga</span>
       </div>
-    </details>
-
-    <details>
-      <summary>Notificações</summary>
-      <div id="notifList"></div>
-      <div class="form"><button id="markRead">Marcar todas como lidas</button></div>
-    </details>
+    </div>
+    <p class="empty" style="text-align:center">Toca num dia para ver quem trabalha e registar as tuas horas.</p>
   </section>
 </div>
+
+<div id="backdrop" class="backdrop" hidden></div>
+<div id="sheet" class="sheet" hidden><div id="sheetBody"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script>
 const LOCS = ['BLUES', 'VFL'];
 const DAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
-// Mostra qualquer erro de JavaScript no ecrã de login, em vez de falhar em silêncio
+
 window.addEventListener('error', e => {
   const m = document.getElementById('loginMsg');
   if (m) m.textContent = 'Erro: ' + e.message;
@@ -162,35 +159,39 @@ const sb = (typeof supabase !== 'undefined' && window.SUPABASE_CONFIG)
   : null;
 if (!sb) throw new Error('Supabase não iniciou (ver mensagem acima).');
 
-let me = null;          // { id, name, role }
-let people = [];        // [{ id, name }] pessoas ativas
-let shifts = [];        // [{ id, loc, day, start, end, needed, people:[{pid,name}] }]
-let myAvail = {};       // { 'YYYY-MM-DD': 'available'|'unavailable' }
+let me = null;            // { id, name, role }
+let people = [];          // [{ id, name }]
+let shifts = [];          // turnos criados pelo admin
+let logs = [];            // horas registadas: [{ pid, name, day, loc, start, end }]
+let myAvail = {};         // { 'YYYY-MM-DD': 'available'|'unavailable' }
 let notifs = [];
-let view = 'month';
-let filt = 'ALL';
-let cur = startOfDay(new Date());
-let pendingEmail = '';
+let cur = startOfMonth(new Date());
+let selected = iso(new Date());
+let formLoc = 'BLUES';
 let started = false;
+let recovering = false;
+let mode = 'signin';
 
 // ----- utilidades -----
+function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
 function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
 function iso(d) { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); }
 function parseKey(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
 function mondayOf(d) { const x = startOfDay(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
 function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
-function fmt(d) { return d.toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit' }); }
+function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function isAdmin() { return me && me.role === 'admin'; }
-function locsShown() { return filt === 'ALL' ? LOCS : [filt]; }
 function msg(t) { document.getElementById('loginMsg').textContent = t || ''; }
 
-// ----- login -----
+// ----- ecrã de entrada -----
 function showLogin() {
   document.getElementById('login').hidden = false;
   document.getElementById('app').hidden = true;
   document.getElementById('logout').hidden = true;
+  document.getElementById('bell').hidden = true;
   document.getElementById('who').textContent = '';
+  closeSheet();
 }
 
 function credentials() {
@@ -224,7 +225,6 @@ async function signUp() {
   msg('');
 }
 
-let mode = 'signin';
 function setMode(m) {
   mode = m;
   document.getElementById('nameRow').hidden = m !== 'signup';
@@ -234,32 +234,6 @@ function setMode(m) {
     : 'Ainda não tenho conta — criar conta';
   msg('');
 }
-document.getElementById('mainBtn').onclick = () => {
-  if (recovering) saveNewPassword();
-  else if (mode === 'signup') signUp();
-  else signIn();
-};
-document.getElementById('forgot').onclick = e => { e.preventDefault(); sendReset(); };
-document.getElementById('toggleMode').onclick = e => {
-  e.preventDefault();
-  setMode(mode === 'signup' ? 'signin' : 'signup');
-};
-document.getElementById('logout').onclick = () => sb.auth.signOut();
-
-let recovering = false;
-
-sb.auth.onAuthStateChange((event, session) => {
-  if (event === 'PASSWORD_RECOVERY') {
-    // Veio do link do e-mail: pede a nova palavra-passe
-    recovering = true;
-    showLogin();
-    setRecoveryUI(true);
-    msg('Escreve a nova palavra-passe.');
-    return;
-  }
-  if (session && !recovering) start(session.user.id);
-  else if (!session) { started = false; me = null; showLogin(); }
-});
 
 function setRecoveryUI(on) {
   document.getElementById('nameRow').hidden = true;
@@ -289,6 +263,27 @@ async function saveNewPassword() {
   if (data.session) start(data.session.user.id);
 }
 
+document.getElementById('mainBtn').onclick = () => {
+  if (recovering) saveNewPassword();
+  else if (mode === 'signup') signUp();
+  else signIn();
+};
+document.getElementById('forgot').onclick = e => { e.preventDefault(); sendReset(); };
+document.getElementById('toggleMode').onclick = e => { e.preventDefault(); setMode(mode === 'signup' ? 'signin' : 'signup'); };
+document.getElementById('logout').onclick = () => sb.auth.signOut();
+
+sb.auth.onAuthStateChange((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    recovering = true;
+    showLogin();
+    setRecoveryUI(true);
+    msg('Escreve a nova palavra-passe.');
+    return;
+  }
+  if (session && !recovering) start(session.user.id);
+  else if (!session) { started = false; me = null; showLogin(); }
+});
+
 // ----- dados -----
 async function start(userId) {
   if (started) return;
@@ -299,20 +294,21 @@ async function start(userId) {
   document.getElementById('login').hidden = true;
   document.getElementById('app').hidden = false;
   document.getElementById('logout').hidden = false;
-  document.getElementById('who').textContent = `${me.name}${isAdmin() ? ' (admin)' : ''}`;
-  document.getElementById('adminBox').hidden = !isAdmin();
-  document.getElementById('fDate').value = iso(cur);
+  document.getElementById('bell').hidden = false;
+  document.getElementById('who').textContent = me.name + (isAdmin() ? ' · admin' : '');
+  document.getElementById('wk').innerHTML = DAYS.map(d => `<div>${d}</div>`).join('');
   await loadAll();
 }
 
 async function loadAll() {
-  const [pp, sh, av, nt] = await Promise.all([
+  const [pp, sh, av, nt, wl] = await Promise.all([
     sb.from('profiles').select('id,name').eq('active', true).order('name'),
     sb.from('shifts').select('id,location_id,day,start_time,end_time,needed,shift_assignments(profile_id,status,profiles(name))').eq('cancelled', false),
     sb.from('availability').select('day,status').eq('profile_id', me.id),
-    sb.from('notifications').select('id,title,body,read_at,created_at').eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50)
+    sb.from('notifications').select('id,title,body,read_at,created_at').eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50),
+    sb.from('work_logs').select('profile_id,day,location_id,start_time,end_time,profiles(name)')
   ]);
-  const err = pp.error || sh.error || av.error || nt.error;
+  const err = pp.error || sh.error || av.error || nt.error || wl.error;
   if (err) { alert('Erro ao carregar: ' + err.message); return; }
 
   people = pp.data || [];
@@ -327,6 +323,14 @@ async function loadAll() {
       .filter(a => a.status === 'assigned')
       .map(a => ({ pid: a.profile_id, name: a.profiles ? a.profiles.name : '?' }))
   }));
+  logs = (wl.data || []).map(r => ({
+    pid: r.profile_id,
+    name: r.profiles ? r.profiles.name : '?',
+    day: r.day,
+    loc: r.location_id,
+    start: r.start_time.slice(0, 5),
+    end: r.end_time.slice(0, 5)
+  }));
   myAvail = Object.fromEntries((av.data || []).map(r => [r.day, r.status]));
   notifs = nt.data || [];
   render();
@@ -338,33 +342,59 @@ async function notify(pids, title, body) {
 }
 
 // ----- ações -----
+async function saveHours(key) {
+  const s = document.getElementById('hStart').value;
+  const e = document.getElementById('hEnd').value;
+  const m = document.getElementById('hMsg');
+  if (!s || !e) { m.textContent = 'Escreve a hora de início e de fim.'; return; }
+  if (s === e) { m.textContent = 'Início e fim não podem ser iguais.'; return; }
+  const { error } = await sb.from('work_logs').upsert(
+    { profile_id: me.id, day: key, location_id: formLoc, start_time: s, end_time: e },
+    { onConflict: 'profile_id,day' });
+  if (error) { m.textContent = error.message; return; }
+  await loadAll();
+  openDay(key);
+}
+
+async function deleteHours(key) {
+  if (!confirm('Remover as tuas horas deste dia?')) return;
+  const { error } = await sb.from('work_logs').delete().eq('profile_id', me.id).eq('day', key);
+  if (error) { alert(error.message); return; }
+  await loadAll();
+  openDay(key);
+}
+
 async function setAvail(key, status) {
-  if (status === 'clear') {
+  const current = myAvail[key];
+  if (current === status) {
     await sb.from('availability').delete().eq('profile_id', me.id).eq('day', key);
   } else {
     await sb.from('availability').upsert({ profile_id: me.id, day: key, status }, { onConflict: 'profile_id,day' });
   }
   await loadAll();
+  openDay(key);
 }
 
-async function cancelShift(id) {
+async function cancelShift(id, key) {
   const s = shifts.find(x => x.id === id);
   if (!s || !confirm('Cancelar este turno?')) return;
   const { error } = await sb.from('shifts').update({ cancelled: true }).eq('id', id);
   if (error) { alert(error.message); return; }
   await notify(s.people.map(p => p.pid), 'Turno cancelado', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
   await loadAll();
+  openDay(key);
 }
 
-async function unassign(sid, pid) {
+async function unassign(sid, pid, key) {
   const s = shifts.find(x => x.id === sid);
   const { error } = await sb.from('shift_assignments').delete().eq('shift_id', sid).eq('profile_id', pid);
   if (error) { alert(error.message); return; }
   if (s) await notify([pid], 'Retirado de turno', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
   await loadAll();
+  openDay(key);
 }
 
-async function assignTo(sid) {
+async function assignTo(sid, key) {
   const pid = document.getElementById('as-' + sid).value;
   if (!pid) return;
   const s = shifts.find(x => x.id === sid);
@@ -372,162 +402,202 @@ async function assignTo(sid) {
   if (error) { alert(error.message); return; }
   if (s) await notify([pid], 'Novo turno', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
   await loadAll();
+  openDay(key);
 }
 
-async function createShift() {
+async function createShift(key) {
   const loc = document.getElementById('fLoc').value;
-  const day = document.getElementById('fDate').value;
   const start = document.getElementById('fStart').value;
   const end = document.getElementById('fEnd').value;
   const needed = parseInt(document.getElementById('fNeeded').value, 10);
   const pids = [...document.getElementById('fPeople').selectedOptions].map(o => o.value);
-  if (!day || !start || !end || !(needed > 0)) { alert('Preenche data, horas e número de pessoas.'); return; }
+  if (!start || !end || !(needed > 0)) { alert('Preenche horas e número de pessoas.'); return; }
   const { data, error } = await sb.from('shifts')
-    .insert({ location_id: loc, day, start_time: start, end_time: end, needed, created_by: me.id })
+    .insert({ location_id: loc, day: key, start_time: start, end_time: end, needed, created_by: me.id })
     .select('id').single();
   if (error) { alert(error.message); return; }
   if (pids.length) {
     const { error: e2 } = await sb.from('shift_assignments').insert(pids.map(pid => ({ shift_id: data.id, profile_id: pid, status: 'assigned' })));
     if (e2) { alert(e2.message); return; }
-    await notify(pids, 'Novo turno', `${loc} · ${day} ${start}–${end}`);
+    await notify(pids, 'Novo turno', `${loc} · ${key} ${start}–${end}`);
   }
-  cur = parseKey(day);
-  view = 'day';
   await loadAll();
+  openDay(key);
 }
 
 async function markAllRead() {
   await sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('profile_id', me.id).is('read_at', null);
   await loadAll();
+  closeSheet();
 }
 
 // ----- vistas -----
-function titleFor() {
-  if (view === 'month') return cur.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
-  if (view === 'week') { const m = mondayOf(cur); return `${fmt(m)} – ${fmt(addDays(m, 6))}`; }
-  return cur.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
-}
-
-// Uma entrada por pessoa escalada; vagas em aberto aparecem como "Vaga"
-function entriesOn(key) {
-  const shown = locsShown();
+// Junta horas registadas e turnos do admin para um dia
+function dayInfo(key) {
   const out = [];
-  shifts.filter(s => s.day === key && shown.includes(s.loc)).forEach(s => {
-    s.people.forEach(p => out.push({ loc: s.loc, start: s.start, end: s.end, name: p.name, open: false }));
-    for (let i = s.people.length; i < s.needed; i++) out.push({ loc: s.loc, start: s.start, end: s.end, name: 'Vaga', open: true });
+  logs.filter(l => l.day === key).forEach(l =>
+    out.push({ name: l.name, loc: l.loc, start: l.start, end: l.end, pid: l.pid, open: false }));
+  shifts.filter(s => s.day === key).forEach(s => {
+    s.people.forEach(p => {
+      if (!logs.some(l => l.day === key && l.pid === p.pid))
+        out.push({ name: p.name, loc: s.loc, start: s.start, end: s.end, pid: p.pid, open: false });
+    });
+    for (let i = s.people.length; i < s.needed; i++)
+      out.push({ name: 'Vaga', loc: s.loc, start: s.start, end: s.end, pid: null, open: true });
   });
   return out.sort((a, b) => a.start.localeCompare(b.start) || a.loc.localeCompare(b.loc));
 }
 
-function monthHTML() {
+function render() {
   const today = iso(new Date());
-  const start = mondayOf(new Date(cur.getFullYear(), cur.getMonth(), 1));
+  document.getElementById('title').textContent = cur.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+  const start = mondayOf(cur);
   let cells = '';
   for (let i = 0; i < 42; i++) {
     const d = addDays(start, i);
     const key = iso(d);
-    const list = entriesOn(key);
-    const av = myAvail[key];
-    cells += `<div class="cell ${d.getMonth() !== cur.getMonth() ? 'dim' : ''} ${key === today ? 'today' : ''}" data-day="${key}">
-      <div class="num">${d.getDate()} ${av === 'available' ? '✓' : av === 'unavailable' ? '✗' : ''}</div>
-      ${list.slice(0, 3).map(e => `<div class="mini loc-${e.loc} ${e.open ? 'open' : ''}">${esc(e.name.split(' ')[0])}</div>`).join('')}
-      ${list.length > 3 ? `<div class="more">+${list.length - 3} mais</div>` : ''}
+    const info = dayInfo(key);
+    const locs = [...new Set(info.filter(e => !e.open).map(e => e.loc))];
+    const hasOpen = info.some(e => e.open);
+    const cls = ['d', d.getMonth() !== cur.getMonth() ? 'out' : '', key === selected ? 'sel' : ''].join(' ');
+    cells += `<div class="${cls}" data-day="${key}">
+      <span class="n ${key === today ? 'today' : ''}">${d.getDate()}</span>
+      <div class="dots">${locs.map(l => `<i class="dot ${l}"></i>`).join('')}${hasOpen ? '<i class="dot open"></i>' : ''}</div>
     </div>`;
   }
-  return `<div class="grid7 head">${DAYS.map(x => `<div>${x}</div>`).join('')}</div><div class="grid7">${cells}</div>`;
+  document.getElementById('grid').innerHTML = cells;
+  const unread = notifs.filter(n => !n.read_at).length;
+  const badge = document.getElementById('badge');
+  badge.hidden = unread === 0;
+  badge.textContent = unread;
 }
 
-function weekHTML() {
-  const today = iso(new Date());
-  const mon = mondayOf(cur);
-  const cols = [...Array(7)].map((_, i) => {
-    const d = addDays(mon, i);
-    const key = iso(d);
-    const list = entriesOn(key);
-    return `<div class="col ${key === today ? 'today' : ''}" data-day="${key}">
-      <div class="colhead">${DAYS[i]} ${fmt(d)}</div>
-      ${list.length ? list.map(e => `<div class="chip loc-${e.loc} ${e.open ? 'open' : ''}"><b>${e.start}–${e.end}</b> ${esc(e.name)} <small>${e.loc}</small></div>`).join('') : '<div class="none">—</div>'}
-    </div>`;
-  }).join('');
-  return `<div class="week">${cols}</div>`;
+function dayHTML(key) {
+  const d = parseKey(key);
+  const list = dayInfo(key);
+  const mine = logs.find(l => l.day === key && l.pid === me.id);
+  const av = myAvail[key];
+  let h = `<div class="grab"></div>
+    <h2 class="sh-title">${esc(cap(d.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })))}</h2>
+    <div class="sub">${list.length ? list.length + ' pessoa(s) registada(s) ou em turno' : 'Ainda ninguém registado'}</div>`;
+
+  h += `<div class="section"><h3>Quem trabalha</h3>`;
+  h += list.length
+    ? list.map(e => `<div class="pill ${e.pid === me.id ? 'me' : ''}">
+        <span class="tag ${e.loc}">${e.loc}</span>
+        <span class="pn ${e.open ? 'open' : ''}">${esc(e.name)}</span>
+        <span class="time">${e.start}–${e.end}</span></div>`).join('')
+    : '<div class="empty">Ninguém registado neste dia.</div>';
+  h += `</div>`;
+
+  h += `<div class="section"><h3>As minhas horas</h3>
+    <div class="stack">
+      <div class="seg" id="segLoc">${LOCS.map(l => `<button data-loc="${l}" class="${formLoc === l ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="row2">
+        <label>Início<input type="time" id="hStart" value="${mine ? mine.start : '18:00'}"></label>
+        <label>Fim<input type="time" id="hEnd" value="${mine ? mine.end : '02:00'}"></label>
+      </div>
+      <button class="primary" data-save="${key}">${mine ? 'Atualizar horas' : 'Guardar horas'}</button>
+      ${mine ? `<button class="danger" data-del="${key}">Remover as minhas horas</button>` : ''}
+      <p class="msg" id="hMsg"></p>
+    </div></div>`;
+
+  h += `<div class="section"><h3>A minha disponibilidade</h3>
+    <div class="row2">
+      <button class="${av === 'available' ? 'okOn' : ''}" data-av="available" data-key="${key}">Posso</button>
+      <button class="${av === 'unavailable' ? 'noOn' : ''}" data-av="unavailable" data-key="${key}">Não posso</button>
+    </div></div>`;
+
+  if (isAdmin()) {
+    const dayShifts = shifts.filter(s => s.day === key);
+    h += `<div class="section"><h3>Admin · turnos</h3>`;
+    dayShifts.forEach(s => {
+      const notIn = people.filter(p => !s.people.some(x => x.pid === p.id));
+      h += `<div class="pill" style="display:block">
+        <div class="shrow"><span class="tag ${s.loc}">${s.loc}</span><b>${s.start}–${s.end}</b>
+          <span class="time">${s.people.length}/${s.needed}</span>
+          <button class="danger" data-cancel="${s.id}" data-key="${key}">Cancelar turno</button></div>
+        ${s.people.map(p => `<div class="prow"><span>${esc(p.name)}</span>
+          <button class="danger" data-unassign="${s.id}" data-pid="${p.pid}" data-key="${key}">Remover</button></div>`).join('')}
+        ${notIn.length ? `<div class="prow"><select id="as-${s.id}">${notIn.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
+          <button class="ghost" data-assign="${s.id}" data-key="${key}">Adicionar</button></div>` : ''}
+      </div>`;
+    });
+    h += `<div class="stack" style="margin-top:12px">
+      <div class="row2">
+        <label>Local<select id="fLoc">${LOCS.map(l => `<option>${l}</option>`).join('')}</select></label>
+        <label>Pessoas necessárias<input type="number" id="fNeeded" min="1" value="2"></label>
+      </div>
+      <div class="row2">
+        <label>Início<input type="time" id="fStart" value="18:00"></label>
+        <label>Fim<input type="time" id="fEnd" value="02:00"></label>
+      </div>
+      <label>Pessoas (Ctrl/Cmd para várias)<select id="fPeople" multiple size="5">${people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+      <button class="primary" data-create="${key}">Criar turno</button>
+    </div></div>`;
+  }
+  return h;
 }
 
-function availBlock(key) {
-  const st = myAvail[key];
-  const label = st === 'available' ? 'Posso trabalhar' : st === 'unavailable' ? 'Não posso' : 'Sem marcação';
-  return `<div class="avail">
-    <span>Os meus dias: <b>${label}</b></span>
-    <button class="ok" data-av="available" data-key="${key}">Posso</button>
-    <button class="x" data-av="unavailable" data-key="${key}">Não posso</button>
-    ${st ? `<button data-av="clear" data-key="${key}">Limpar</button>` : ''}
-  </div>`;
+function openSheet(html) {
+  document.getElementById('sheetBody').innerHTML = html;
+  document.getElementById('sheet').hidden = false;
+  document.getElementById('backdrop').hidden = false;
 }
-
-function dayHTML() {
-  const key = iso(cur);
-  const list = shifts
-    .filter(s => s.day === key && locsShown().includes(s.loc))
-    .sort((a, b) => a.start.localeCompare(b.start) || a.loc.localeCompare(b.loc));
-  let html = availBlock(key);
-  if (!list.length) return html + '<div class="none big">Sem turnos neste dia.</div>';
-  list.forEach(s => {
-    const notIn = people.filter(p => !s.people.some(x => x.pid === p.id));
-    html += `<div class="shift loc-${s.loc}">
-      <div class="sh"><b>${s.loc} · ${s.start}–${s.end}</b><span>${s.people.length}/${s.needed} pessoas</span>
-        ${isAdmin() ? `<button class="x" data-cancel="${s.id}">Cancelar turno</button>` : ''}</div>
-      ${s.people.map(p => `<div class="row"><span>${esc(p.name)}</span>
-        ${isAdmin() ? `<button class="x" data-unassign="${s.id}" data-pid="${p.pid}">remover</button>` : ''}</div>`).join('') || '<div class="none">Ninguém escalado.</div>'}
-      ${isAdmin() && notIn.length ? `<div class="assign">
-        <select id="as-${s.id}">${notIn.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
-        <button data-assign="${s.id}">Adicionar</button></div>` : ''}
-    </div>`;
-  });
-  return html;
+function closeSheet() {
+  document.getElementById('sheet').hidden = true;
+  document.getElementById('backdrop').hidden = true;
 }
-
-function renderNotifs() {
-  const box = document.getElementById('notifList');
-  box.innerHTML = notifs.length
-    ? notifs.map(n => `<div class="notif"><b>${esc(n.title)}</b>${n.read_at ? '' : ' <span class="x">•</span>'}<br>${esc(n.body || '')}<br><small>${new Date(n.created_at).toLocaleString('pt-PT')}</small></div>`).join('')
-    : '<div class="none">Sem notificações.</div>';
+function openDay(key) {
+  selected = key;
+  formLoc = (logs.find(l => l.day === key && l.pid === me.id) || {}).loc || formLoc;
+  render();
+  openSheet(dayHTML(key));
 }
-
-function render() {
-  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-  document.querySelectorAll('[data-filt]').forEach(b => b.classList.toggle('on', b.dataset.filt === filt));
-  document.getElementById('title').textContent = titleFor();
-  document.getElementById('cal').innerHTML = view === 'month' ? monthHTML() : view === 'week' ? weekHTML() : dayHTML();
-  renderNotifs();
-  const sel = document.getElementById('fPeople');
-  const prev = [...sel.selectedOptions].map(o => o.value);
-  sel.innerHTML = people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
-  [...sel.options].forEach(o => { o.selected = prev.includes(o.value); });
+function openNotifs() {
+  const list = notifs.length
+    ? notifs.map(n => `<div class="pill" style="display:block">
+        <b>${esc(n.title)}</b>${n.read_at ? '' : ' <span style="color:var(--accent)">●</span>'}
+        <div class="time">${esc(n.body || '')}</div>
+        <div class="time">${new Date(n.created_at).toLocaleString('pt-PT')}</div></div>`).join('')
+    : '<div class="empty">Sem notificações.</div>';
+  openSheet(`<div class="grab"></div><h2 class="sh-title">Notificações</h2><div class="section">${list}</div>
+    <button class="primary" style="margin-top:14px" data-markread="1">Marcar todas como lidas</button>`);
 }
 
 function nav(dir) {
-  if (dir === 'today') cur = startOfDay(new Date());
-  else if (view === 'month') cur = new Date(cur.getFullYear(), cur.getMonth() + (dir === 'next' ? 1 : -1), 1);
-  else cur = addDays(cur, (view === 'week' ? 7 : 1) * (dir === 'next' ? 1 : -1));
-  document.getElementById('fDate').value = iso(cur);
+  if (dir === 'today') {
+    cur = startOfMonth(new Date());
+    selected = iso(new Date());
+  } else {
+    cur = new Date(cur.getFullYear(), cur.getMonth() + (dir === 'next' ? 1 : -1), 1);
+  }
   render();
 }
 
 // ----- eventos -----
 document.addEventListener('click', e => {
-  const t = e.target;
-  if (t.dataset.view) { view = t.dataset.view; render(); return; }
-  if (t.dataset.filt) { filt = t.dataset.filt; render(); return; }
+  const t = e.target.closest('button, [data-day]');
+  if (!t) return;
+  if (t.id === 'bell') { openNotifs(); return; }
   if (t.dataset.nav) { nav(t.dataset.nav); return; }
+  if (t.dataset.loc) {
+    formLoc = t.dataset.loc;
+    document.querySelectorAll('#segLoc button').forEach(b => b.classList.toggle('on', b.dataset.loc === formLoc));
+    return;
+  }
+  if (t.dataset.save) { saveHours(t.dataset.save); return; }
+  if (t.dataset.del) { deleteHours(t.dataset.del); return; }
   if (t.dataset.av) { setAvail(t.dataset.key, t.dataset.av); return; }
-  if (t.dataset.cancel) { cancelShift(t.dataset.cancel); return; }
-  if (t.dataset.unassign) { unassign(t.dataset.unassign, t.dataset.pid); return; }
-  if (t.dataset.assign) { assignTo(t.dataset.assign); return; }
-  const dayEl = t.closest('[data-day]');
-  if (dayEl) { cur = parseKey(dayEl.dataset.day); view = 'day'; document.getElementById('fDate').value = dayEl.dataset.day; render(); }
+  if (t.dataset.create) { createShift(t.dataset.create); return; }
+  if (t.dataset.cancel) { cancelShift(t.dataset.cancel, t.dataset.key); return; }
+  if (t.dataset.unassign) { unassign(t.dataset.unassign, t.dataset.pid, t.dataset.key); return; }
+  if (t.dataset.assign) { assignTo(t.dataset.assign, t.dataset.key); return; }
+  if (t.dataset.markread) { markAllRead(); return; }
+  if (t.dataset.day) { openDay(t.dataset.day); return; }
 });
 
-document.getElementById('createShift').onclick = createShift;
-document.getElementById('markRead').onclick = markAllRead;
+document.getElementById('backdrop').onclick = closeSheet;
 </script>
 </body>
 </html>
