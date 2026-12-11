@@ -469,7 +469,14 @@ async function start(userId) {
   syncSlots('evNeeded', 'evSlotRows');
   showTab('cal');
   refreshPushBox();
+  if (new URLSearchParams(location.search).has('notifs')) {
+    history.replaceState(null, '', location.pathname);
+    openNotifs();
+  }
 }
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', async ev => {
+  if (ev.data && ev.data.type === 'open-notifs' && me) { await loadAll(); openNotifs(); }
+});
 
 async function loadAll() {
   { const cr = await sb.from('cancel_requests').select('profile_id,day'); cancelAll = (cr.data || []).map(x => x.profile_id + '|' + x.day); cancelReqs = (cr.data || []).filter(x => x.profile_id === me.id).map(x => x.day); }
