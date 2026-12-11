@@ -45,16 +45,16 @@ input[type=time],input[type=date],input[type=number],select{-webkit-appearance:n
 .dtabs button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .dot.ev{background:#ff375f}
 .locbox{border-radius:18px;padding:12px;margin-bottom:14px;border:2px solid var(--line)}
-.locbox.BLUES{border-color:var(--blues);background:rgba(10,132,255,.08)}
-.locbox.VFL{border-color:var(--vfl);background:rgba(255,159,10,.10)}
+.locbox.BLUES{border-color:var(--blues);background:rgba(10,132,255,.26)}
+.locbox.VFL{border-color:var(--vfl);background:rgba(255,159,10,.28)}
 .lochead{display:inline-block;color:#fff;font-weight:800;font-size:18px;letter-spacing:.5px;padding:6px 16px;border-radius:12px;margin-bottom:10px}
 .locbox.BLUES .lochead{background:var(--blues)}
 .locbox.VFL .lochead{background:var(--vfl)}
-.locbox .slot{background:var(--card)!important;border-left:6px solid var(--line)}
-.locbox.BLUES .slot{border-left-color:var(--blues)}
-.locbox.VFL .slot{border-left-color:var(--vfl)}
+.locbox .slot{border-left:6px solid var(--line)}
+.locbox.BLUES .slot{border-left-color:var(--blues);background:rgba(10,132,255,.22)!important}
+.locbox.VFL .slot{border-left-color:var(--vfl);background:rgba(255,159,10,.24)!important}
 #toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:700;font-size:16px;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:90%;text-align:center}
-.dtabs button{font-size:15px!important;padding:12px 2px!important}
+.dtabs button{font-size:14px!important;padding:12px 2px!important;white-space:nowrap}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{padding:8px 12px;border-radius:16px;background:var(--soft);box-shadow:none;font-size:14px;color:var(--ink)}
 .chips .lbl{width:100%;font-size:12px;color:var(--muted)}
@@ -254,6 +254,7 @@ let swaps = [];           // pedidos de troca abertos
 let events = [];          // Veranstaltung (texto livre): [{ id, day, title }]
 let dayTab = 'who';
 let evLoc = null;
+let shiftTitles = {};     // só admin: { shift_id: nome opcional }
 let openSlots = [];       // lugares livres visíveis ao trabalhador: [{ sid, day, loc, start, end, free }]
 let eventTitles = [];     // nomes guardados: [{ id, title, last_used }]
 let openedDay = null;
@@ -417,7 +418,7 @@ async function start(userId) {
 }
 
 async function loadAll() {
-  const [pp, sh, av, nt, wl, sw, mt, ev, et, os] = await Promise.all([
+  const [pp, sh, av, nt, wl, sw, mt, ev, et, os, stt] = await Promise.all([
     sb.from('profiles').select('id,name').eq('active', true).order('name'),
     sb.from('shifts').select('id,location_id,day,start_time,end_time,needed,shift_assignments(profile_id,status,profiles(name))').eq('cancelled', false),
     sb.from('availability').select('day,status').eq('profile_id', me.id),
@@ -427,7 +428,8 @@ async function loadAll() {
     sb.from('meetings').select('id,title,day,start_time').order('day')
     ,sb.from('events').select('id,day,title,location_id,start_time').order('day'),
     sb.from('event_titles').select('id,title,last_used').order('last_used', { ascending: false }),
-    sb.rpc('open_shifts')
+    sb.rpc('open_shifts'),
+    sb.from('shift_titles').select('shift_id,title')
   ]);
   const err = pp.error || sh.error || av.error || nt.error || wl.error || sw.error || mt.error;
   if (err) { alert('Fehler beim Laden: ' + err.message); return; }
@@ -456,6 +458,7 @@ async function loadAll() {
   notifs = nt.data || [];
   events = ev.data || [];
   eventTitles = et.data || [];
+  shiftTitles = Object.fromEntries((stt.data || []).map(r => [r.shift_id, r.title]));
   openSlots = (os.data || []).map(r => ({ sid: r.shift_id, day: r.day, loc: r.location_id, start: r.start_time.slice(0, 5), end: r.end_time.slice(0, 5), free: r.free }));
   swaps = mapSwaps(sw.data);
   meetings = (mt.data || []).map(r => ({ id: r.id, title: r.title, day: r.day, time: r.start_time.slice(0, 5) }));
@@ -621,13 +624,18 @@ async function unassign(sid, pid, key) {
 
 async function assignTo(sid, key) {
   const pid = document.getElementById('as-' + sid).value;
-  if (!pid) return;
+  if (!pid) { alert('Bitte zuerst eine Person wählen.'); return; }
   const s = shifts.find(x => x.id === sid);
+  if (alreadyBusy(pid, key, null)) {
+    const nm = (people.find(p => p.id === pid) || {}).name || 'Diese Person';
+    if (!confirm(`${nm} hat an diesem Tag schon einen Termin. Trotzdem noch einen zweiten eintragen?`)) return;
+  }
   const { error } = await sb.from('shift_assignments').upsert({ shift_id: sid, profile_id: pid, status: 'assigned' }, { onConflict: 'shift_id,profile_id' });
   if (error) { alert(error.message); return; }
-  if (s) await notify([pid], 'Neue Schicht', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
+  if (s && pid !== me.id) await notify([pid], 'Neue Schicht', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
   await loadAll();
   openDay(key);
+  toast('Person eingetragen ✓');
 }
 
 // Criar turno: o admin escolhe BLUES ou VFL e define, para cada pessoa necessária,
@@ -671,13 +679,14 @@ function syncSlots(needId = 'fNeeded', boxId = 'slotRows') {
 }
 
 // Cria 1 turno por linha (e atribui a pessoa, se escolhida). Devolve true se correu tudo bem.
-async function makeShifts(key, loc, rows, notifyAll, label) {
+async function makeShifts(key, loc, rows, notifyAll, label, title) {
   const chosen = rows.map(r => r.pid).filter(Boolean);
   for (const r of rows) {
     const { data, error } = await sb.from('shifts')
       .insert({ location_id: loc, day: key, start_time: r.start, end_time: r.end, needed: 1, created_by: me.id })
       .select('id').single();
     if (error) { alert(error.message); await loadAll(); return false; }
+    if (title) await sb.from('shift_titles').insert({ shift_id: data.id, title });
     if (r.pid) {
       const { error: e2 } = await sb.from('shift_assignments').insert({ shift_id: data.id, profile_id: r.pid, status: 'assigned' });
       if (e2) { alert(e2.message); await loadAll(); return false; }
@@ -708,13 +717,13 @@ function checkSlotRows(rows) {
 }
 
 async function createShift(key) {
-  const groups = LOCS.map(l => ({ loc: l, rows: readSlotRows('slotRows-' + l) })).filter(g => g.rows.length);
+  const groups = LOCS.map(l => ({ loc: l, rows: readSlotRows('slotRows-' + l), title: (document.getElementById('fTitle-' + l).value || '').trim() })).filter(g => g.rows.length);
   if (!groups.length) { alert('Bitte zuerst die Anzahl der Personen wählen.'); return; }
   const all = groups.flatMap(g => g.rows);
   if (!checkSlotRows(all)) return;
   const notifyAll = document.getElementById('fNotifyAll').checked;
   for (const g of groups) {
-    const ok = await makeShifts(key, g.loc, g.rows, notifyAll, '');
+    const ok = await makeShifts(key, g.loc, g.rows, notifyAll, g.title, g.title);
     if (!ok) return;
   }
   const total = all.length;
@@ -752,7 +761,7 @@ function dayInfo(key) {
   shifts.filter(s => s.day === key).forEach(s => {
     s.people.forEach(p => {
       if (!logs.some(l => l.day === key && l.pid === p.pid))
-        out.push({ name: p.name, loc: s.loc, start: s.start, end: s.end, pid: p.pid, open: false });
+        out.push({ name: p.name, loc: s.loc, start: s.start, end: s.end, pid: p.pid, open: false, sid: s.id });
     });
     for (let i = s.people.length; i < s.needed; i++)
       out.push({ name: 'Offen', loc: s.loc, start: s.start, end: s.end, pid: null, open: true, sid: s.id });
@@ -830,7 +839,7 @@ function dayHTML(key) {
     h += working.length
       ? working.map(e => `<div class="pill ${e.pid === me.id ? 'me' : ''}">
           <span class="tag ${e.loc}">${e.loc}</span>
-          <span class="pn">${esc(e.name)}</span>
+          <span class="pn">${esc(e.name)}${shiftTitles[e.sid] ? `<br><span style="font-weight:400;color:var(--muted);font-size:14px">${esc(shiftTitles[e.sid])}</span>` : ''}</span>
           <span class="time">${e.start}–${e.end}</span></div>`).join('')
       : `<div class="empty">${admin ? 'An diesem Tag arbeitet noch niemand.' : 'An diesem Tag hast du keine Schicht.'}</div>`;
     h += `</div>`;
@@ -838,25 +847,32 @@ function dayHTML(key) {
 
   // ----- Aba 2 (só admin): Erstellen -----
   if (dayTab === 'create' && admin) {
-    const dayShifts = shifts.filter(s => s.day === key);
-    if (dayShifts.length) h += `<div class="section"><h3>Schichten an diesem Tag</h3>`;
-    dayShifts.forEach(s => {
-      const notIn = people.filter(p => !s.people.some(x => x.pid === p.id));
-      h += `<div class="pill" style="display:block">
-        <div class="shrow"><span class="tag ${s.loc}">${s.loc}</span><b>${s.start}–${s.end}</b>
-          <span class="time">${s.people.length}/${s.needed}</span>
-          <button class="danger" data-cancel="${s.id}" data-key="${key}">Schicht absagen</button></div>
-        ${s.people.map(p => `<div class="prow"><span>${esc(p.name)}</span>
-          <button class="danger" data-unassign="${s.id}" data-pid="${p.pid}" data-key="${key}">Entfernen</button></div>`).join('')}
-        ${notIn.length ? `<div class="prow"><select id="as-${s.id}">${notIn.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
-          <button class="ghost" data-assign="${s.id}" data-key="${key}">Hinzufügen</button></div>` : ''}
-      </div>`;
+    const dayShifts = shifts.filter(s => s.day === key).sort((x, y) => x.loc.localeCompare(y.loc) || x.start.localeCompare(y.start));
+    let list = '';
+    LOCS.forEach(l => {
+      const ls = dayShifts.filter(s => s.loc === l);
+      if (!ls.length) return;
+      list += `<div class="locbox ${l}"><div class="lochead">${l} · ${ls.length} ${ls.length === 1 ? 'Schicht' : 'Schichten'}</div>`;
+      ls.forEach(s => {
+        const notIn = people.filter(p => !s.people.some(x => x.pid === p.id));
+        list += `<div class="slot pill" style="display:block;margin-bottom:8px">
+          <div class="shrow" style="justify-content:space-between"><b style="font-size:17px">${s.start}–${s.end}</b>
+            <span class="time">${s.people.length}/${s.needed} Person</span></div>
+          ${shiftTitles[s.id] ? `<div style="font-weight:700;margin:2px 0 4px">${esc(shiftTitles[s.id])}</div>` : ''}
+          ${s.people.map(p => `<div class="prow"><span><b>${esc(p.name)}</b></span>
+            <button class="danger" data-unassign="${s.id}" data-pid="${p.pid}" data-key="${key}">Entfernen</button></div>`).join('')}
+          ${notIn.length ? `<div class="prow"><select id="as-${s.id}" style="flex:1"><option value="">Person wählen …</option>${[...notIn].sort((a, b) => (b.id === me.id) - (a.id === me.id)).map(p => `<option value="${p.id}">${esc(p.name)}${p.id === me.id ? ' (ich)' : ''}</option>`).join('')}</select>
+            <button class="ghost" data-assign="${s.id}" data-key="${key}">Hinzufügen</button></div>` : ''}
+          <div style="text-align:right;margin-top:4px"><button class="danger" data-cancel="${s.id}" data-key="${key}">Schicht absagen</button></div>
+        </div>`;
+      });
+      list += `</div>`;
     });
-    if (dayShifts.length) h += `</div>`;
     h += `<div class="section"><h3>Neue Schicht — Personen pro Ort</h3><div class="stack">
       ${LOCS.map(l => `<div class="locbox ${l}">
         <div class="lochead">${l}</div>
-        <label>Benötigte Personen in ${l}<select id="fNeeded-${l}">${[...Array(26).keys()].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
+        <label>Name (optional) — alle sehen ihn<input type="text" id="fTitle-${l}" maxlength="120" placeholder="${l === 'VFL' ? 'z. B. A-Jugend gegen FC Bocholt' : 'z. B. Name der Veranstaltung'}" autocomplete="off"></label>
+        <label style="margin-top:10px">Benötigte Personen in ${l}<select id="fNeeded-${l}">${[...Array(26).keys()].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
         <div id="slotRows-${l}" class="stack" style="margin-top:10px"></div>
       </div>`).join('')}
       <div id="createRow" class="stack" hidden>
@@ -864,6 +880,7 @@ function dayHTML(key) {
         <button class="primary" data-create="${key}">Schicht erstellen</button>
       </div>
     </div></div>`;
+    if (list) h += `<div class="section"><h3>Schichten an diesem Tag</h3>${list}</div>`;
   }
 
   // ----- Aba (só admin): Versammlung -----
@@ -1267,11 +1284,11 @@ function renderPlan() {
   const mine = {};
   logs.filter(l => l.pid === me.id).forEach(l => { mine[l.day] = { day: l.day, loc: l.loc, start: l.start, end: l.end }; });
   shifts.forEach(s => s.people.forEach(p => {
-    if (p.pid === me.id && !mine[s.day]) mine[s.day] = { day: s.day, loc: s.loc, start: s.start, end: s.end };
+    if (p.pid === me.id && !mine[s.day]) mine[s.day] = { day: s.day, loc: s.loc, start: s.start, end: s.end, sid: s.id };
   }));
   const all = Object.values(mine).sort((a, b) => a.day.localeCompare(b.day));
   const row = e => `<div class="prow2" data-day="${e.day}" style="cursor:pointer"><span class="tag ${e.loc}">${e.loc}</span>
-    <span class="grow"><b>${esc(fmtDay(e.day))}</b></span><span class="time" style="color:var(--muted)">${e.start}–${e.end}</span></div>`;
+    <span class="grow"><b>${esc(fmtDay(e.day))}</b>${shiftTitles[e.sid] ? `<br><span style="color:var(--muted)">${esc(shiftTitles[e.sid])}</span>` : ''}</span><span class="time" style="color:var(--muted)">${e.start}–${e.end}</span></div>`;
   const up = all.filter(e => e.day >= today);
   const past = all.filter(e => e.day < today).reverse().slice(0, 10);
   box.innerHTML = `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink)">Kommende Schichten</h3>` +
@@ -1282,7 +1299,7 @@ function renderPlan() {
 // Schicht offen: turnos livres; tocar = assumir (sai de "offen" para todos)
 function openRowsHTML() {
   return openSlots.map(o => `<div class="prow2"><span class="tag ${o.loc}">${o.loc}</span>
-    <span class="grow"><b>${esc(fmtDay(o.day))}</b><br><span style="color:var(--muted)">${o.start}–${o.end}${o.free > 1 ? ' · ' + o.free + ' Plätze' : ''}</span></span>
+    <span class="grow"><b>${esc(fmtDay(o.day))}</b>${shiftTitles[o.sid] ? `<br><span style="font-weight:700">${esc(shiftTitles[o.sid])}</span>` : ''}<br><span style="color:var(--muted)">${o.start}–${o.end}${o.free > 1 ? ' · ' + o.free + ' Plätze' : ''}</span></span>
     <button class="primary" style="width:auto" data-claim="${o.sid}" data-key="${o.day}">Übernehmen</button></div>`).join('');
 }
 function renderOpen() {
