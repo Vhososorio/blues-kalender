@@ -70,11 +70,12 @@ header .who{font-size:13px;color:var(--muted)}
 .badge{position:absolute;top:-2px;right:-2px;background:var(--danger);color:#fff;border-radius:9px;font-size:10px;min-width:18px;height:18px;line-height:18px;text-align:center;padding:0 4px;font-weight:700}
 
 .wrap{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 14px 24px}
-.tabbar{flex:none;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
-.tabbar button{flex:1;min-width:0;box-shadow:none;background:transparent;color:var(--muted);padding:6px 2px;font-size:11px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:10px}
-.tabbar button .ti{font-size:20px;line-height:22px}
-.tabbar button{font-size:10px!important;line-height:1.15;text-align:center;overflow:hidden;overflow-wrap:anywhere;padding:6px 1px!important}
-.tabbar button.on{color:var(--accent)}
+.tabbar{flex:none;display:flex;gap:2px;margin:0 12px calc(10px + env(safe-area-inset-bottom));padding:6px;background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:26px;box-shadow:0 8px 24px rgba(0,0,0,.28)}
+.tabbar button{flex:1;min-width:0;box-shadow:none;background:transparent;color:var(--muted);padding:7px 2px 6px;font-size:10px!important;font-weight:600;line-height:1.15;display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:20px;text-align:center;overflow:hidden;overflow-wrap:anywhere;transition:background .18s,color .18s}
+.tabbar button .ti{position:relative;display:block;width:24px;height:24px}
+.tabbar button .ti svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabbar button .bdg{position:absolute;top:-5px;right:-9px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--danger);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center}
+.tabbar button.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);font-weight:700}
 .prow2{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);font-size:15px}
 .prow2:first-of-type{border-top:0}
 .prow2 .grow{flex:1}
@@ -1338,10 +1339,17 @@ async function deleteEvent(id) {
 
 // ----- Abas (navegação em baixo) -----
 let curTab = 'cal';
+const TABICON = {
+  cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  plan: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.7-3.6 3.6-5.6 7.2-5.6s6.5 2 7.2 5.6"/></svg>',
+  open: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg>',
+  event: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg>',
+  closing: '<svg viewBox="0 0 24 24"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9 8.5h6M9 12h6"/></svg>'
+};
 function tabList() {
-  const t = [['cal', '📅', 'Kalender'], ['plan', '🗓️', 'Meine Schicht']];
-  t.push(['open', '🔓', 'Schicht offen']);
-  if (isAdmin()) { t.unshift(['event', '🎤', 'Veranstaltung']); t.splice(2, 0, ['closing', '🧾', 'Tagesabschluss']); }
+  const t = [['cal', '', 'Kalender'], ['plan', '', 'Meine Schicht']];
+  t.push(['open', '', 'Schicht offen']);
+  if (isAdmin()) { t.unshift(['event', '', 'Veranstaltung']); t.splice(2, 0, ['closing', '', 'Tagesabschluss']); }
   return t;
 }
 function renderTabbar() {
@@ -1349,8 +1357,11 @@ function renderTabbar() {
   bar.hidden = !me;
   if (!me) return;
   const swapN = swaps.filter(s => s.rid !== me.id).length;
-  bar.innerHTML = tabList().map(([k, ic, lb]) =>
-    `<button data-tab="${k}" class="${k === curTab ? 'on' : ''}"><span class="ti">${ic}</span>${lb}${k === 'plan' && swapN ? ` (${swapN})` : ''}${k === 'open' && openSlots.length ? ` (${openSlots.reduce((a, o) => a + o.free, 0)})` : ''}</button>`).join('');
+  const openN = openSlots.reduce((a, o) => a + o.free, 0);
+  bar.innerHTML = tabList().map(([k, ic, lb]) => {
+    const n = k === 'plan' ? swapN : k === 'open' ? openN : 0;
+    return `<button data-tab="${k}" class="${k === curTab ? 'on' : ''}"><span class="ti">${TABICON[k] || ''}${n ? `<i class="bdg">${n}</i>` : ''}</span>${lb}</button>`;
+  }).join('');
 }
 function showTab(k) {
   if (k !== 'more' && !tabList().some(t => t[0] === k)) k = 'cal';
