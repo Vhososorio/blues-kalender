@@ -874,13 +874,14 @@ function dayHTML(key) {
     const working = list.filter(e => !e.open);
     h += `<div class="section"><h3>${admin ? 'Wer arbeitet' : 'Mein Tag'}</h3>`;
     const pillHTML = e => `<div class="pill ${e.pid === me.id ? 'me' : ''}">
+          <span class="tag ${e.loc}">${e.loc}</span>
           <span class="pn">${esc(e.name)}${shiftTitles[e.sid] ? `<br><span style="font-weight:400;color:var(--muted);font-size:14px">${esc(shiftTitles[e.sid])}</span>` : ''}</span>
           <span class="time">${rng(e)}</span></div>`;
     if (working.length) {
       h += LOCS.map(l => {
         const g = working.filter(e => e.loc === l);
         if (!g.length) return '';
-        return `<div class="locbox ${l}" style="margin-bottom:12px"><div class="lochead">${l} · ${g.length}</div>${g.map(pillHTML).join('')}</div>`;
+        return `<div style="margin-bottom:14px">${g.map(pillHTML).join('')}</div>`;
       }).join('');
     } else {
       h += `<div class="empty">${admin ? 'An diesem Tag arbeitet noch niemand.' : 'An diesem Tag hast du keine Schicht.'}</div>`;
@@ -892,7 +893,7 @@ function dayHTML(key) {
       h += LOCS.map(l => {
         const g = openHere.filter(e => e.loc === l);
         if (!g.length) return '';
-        return `<div class="locbox ${l}" style="margin-bottom:12px"><div class="lochead">${l} · ${g.length}</div>` + g.map(e => `<div class="pill">
+        return `<div style="margin-bottom:14px">` + g.map(e => `<div class="pill"><span class="tag ${e.loc}">${e.loc}</span>
         <span class="pn">${shiftTitles[e.sid] ? esc(shiftTitles[e.sid]) + '<br>' : ''}<span style="font-weight:400;color:var(--muted)">${rng(e)}</span></span>
         <button class="primary" style="width:auto" data-claim="${e.sid}" data-key="${key}">Übernehmen</button></div>`).join('') + `</div>`;
       }).join('');
@@ -1378,7 +1379,7 @@ function openRowsHTML() {
   return LOCS.map(l => {
     const g = openSlots.filter(o => o.loc === l && o.day >= today);
     if (!g.length) return '';
-    return `<div class="locbox ${l}"><div class="lochead">${l}</div>` + g.map(o => `<div class="prow2">
+    return `<div style="margin-bottom:14px">` + g.map(o => `<div class="prow2"><span class="tag ${o.loc}">${o.loc}</span>
     <span class="grow"><b>${esc(fmtDay(o.day))}</b>${shiftTitles[o.sid] ? `<br><span style="font-weight:700">${esc(shiftTitles[o.sid])}</span>` : ''}<br><span style="color:var(--muted)">${rng(o)}${o.free > 1 ? ' · ' + o.free + ' Plätze' : ''}</span></span>
     <button class="primary" style="width:auto" data-claim="${o.sid}" data-key="${o.day}">Übernehmen</button></div>`).join('') + `</div>`;
   }).join('');
