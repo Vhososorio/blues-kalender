@@ -1632,6 +1632,24 @@ document.addEventListener('input', e => {
     });
   });
 })();
+
+// ----- Wischen im Kalender: Monat wechseln -----
+(function () {
+  const area = document.getElementById('tab-cal');
+  if (!area) return;
+  let x0 = 0, y0 = 0, on = false;
+  area.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { on = false; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; on = true;
+  }, { passive: true });
+  area.addEventListener('touchend', e => {
+    if (!on) return; on = false;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (!document.getElementById('sheet').hidden) return;
+    nav(dx > 0 ? 'next' : 'prev');
+  }, { passive: true });
+})();
 </script>
 </body>
 </html>
