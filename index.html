@@ -59,7 +59,7 @@ input[type=time],input[type=date],input[type=number],select{-webkit-appearance:n
 .chips button{padding:8px 12px;border-radius:16px;background:var(--soft);box-shadow:none;font-size:14px;color:var(--ink)}
 .chips .lbl{width:100%;font-size:12px;color:var(--muted)}
 .bigloc{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.bigloc .bl{height:110px;font-size:24px;font-weight:800;letter-spacing:.5px;color:#fff;border-radius:20px;opacity:.55;transition:opacity .15s,transform .15s}
+.bigloc .bl{height:56px;font-size:18px;font-weight:800;letter-spacing:.5px;color:#fff;border-radius:16px;opacity:.55;transition:opacity .15s,transform .15s}
 .bigloc .bl.BLUES{background:var(--blues)}
 .bigloc .bl.VFL{background:var(--vfl)}
 .bigloc .bl.on{opacity:1;transform:scale(1.03);outline:3px solid var(--ink)}
@@ -661,7 +661,7 @@ async function cancelShift(id, key) {
   if (!s || !confirm('Diese Schicht absagen?')) return;
   const { error } = await sb.from('shifts').update({ cancelled: true }).eq('id', id);
   if (error) { alert(error.message); return; }
-  await notify(s.people.map(p => p.pid).filter(id => id !== me.id), '🚨 Deine Schicht fällt aus', `${s.loc} · ${s.day} ${rng(s)} · Bitte bestätigen.`, true);
+  await notify(s.people.map(p => p.pid).filter(id => id !== me.id), `🚨 Deine Schicht bei ${s.loc} fällt aus`, `${whenTxt(s.day, s)} · Bitte bestätigen.`, true);
   await loadAll();
   if (!document.getElementById('sheet').hidden) openDay(key); else toast('Schicht abgesagt ✓');
 }
@@ -670,7 +670,7 @@ async function unassign(sid, pid, key) {
   const s = shifts.find(x => x.id === sid);
   const { error } = await sb.from('shift_assignments').delete().eq('shift_id', sid).eq('profile_id', pid);
   if (error) { alert(error.message); return; }
-  if (s) await notify([pid], '🚨 Deine Schicht fällt aus', `${s.loc} · ${s.day} ${rng(s)} · Bitte bestätigen.`, true);
+  if (s) await notify([pid], `🚨 Deine Schicht bei ${s.loc} fällt aus`, `${whenTxt(s.day, s)} · Bitte bestätigen.`, true);
   await loadAll();
   openDay(key);
 }
@@ -685,7 +685,7 @@ async function assignTo(sid, key) {
   }
   const { error } = await sb.from('shift_assignments').upsert({ shift_id: sid, profile_id: pid, status: 'assigned' }, { onConflict: 'shift_id,profile_id' });
   if (error) { alert(error.message); return; }
-  if (s && pid !== me.id) await notify([pid], 'Neue Schicht', `${s.loc} · ${s.day} ${rng(s)}`);
+  if (s && pid !== me.id) await notify([pid], `Neue Schicht bei ${s.loc}`, whenTxt(s.day, s));
   await loadAll();
   openDay(key);
   toast('Person eingetragen ✓');
@@ -750,16 +750,15 @@ async function makeShifts(key, loc, rows, notifyAll, label, title) {
     if (r.pid) {
       const { error: e2 } = await sb.from('shift_assignments').insert({ shift_id: data.id, profile_id: r.pid, status: 'assigned' });
       if (e2) { alert(e2.message); await loadAll(); return false; }
-      if (r.pid !== me.id) await notify([r.pid], 'Neue Schicht', `${loc} · ${label ? label + ' · ' : ''}${key} ${rng(r)}`);
+      if (r.pid !== me.id) await notify([r.pid], `Neue Schicht bei ${loc}`, `${label ? label + ' · ' : ''}${whenTxt(key, r)}`);
     }
   }
   // Aviso a todos sobre as vagas ainda abertas (as pessoas já escolhidas receberam o seu aviso)
   const open = rows.filter(r => !r.pid);
   if (open.length && notifyAll) {
     const others = people.filter(p => p.id !== me.id && !chosen.includes(p.id)).map(p => p.id);
-    const dayTxt = parseKey(key).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' });
-    const times = open.map(r => `${rng(r)}`).join(', ');
-    await notify(others, 'Wir brauchen Leute', `${loc} · ${label ? label + ' · ' : ''}${dayTxt} · ${times} · ${open.length} Person(en) gesucht`);
+    const times = open.map(r => whenTime(r)).join(', ');
+    await notify(others, `Wir brauchen Leute bei ${loc}`, `${label ? label + ' · ' : ''}Am ${whenDay(key)} · ${times} · ${open.length} Person(en) gesucht`);
   }
   return true;
 }
@@ -824,6 +823,9 @@ async function markAllRead() {
 
 // ----- vistas -----
 // Junta horas registadas e turnos do admin para um dia
+const whenDay = key => parseKey(key).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+const whenTime = o => o.oe ? `${o.start} Uhr bis Ende` : (o.end === o.start || !o.end ? `${o.start} Uhr` : `${o.start}–${o.end} Uhr`);
+const whenTxt = (key, o) => `Am ${whenDay(key)} · ${whenTime(o)}`;
 const rng = o => o.oe ? `${o.start} bis Ende` : (o.end === o.start ? `${o.start}` : `${o.start}–${o.end}`);
 function dayInfo(key) {
   const out = [];
@@ -909,10 +911,11 @@ function dayHTML(key) {
     });
     const working = list.filter(e => !e.open);
     h += `<div class="section"><h3>${admin ? 'Wer arbeitet' : 'Mein Tag'}</h3>`;
-    const pillHTML = e => `<div class="pill ${e.pid === me.id ? 'me' : ''}">
+    const pillHTML = e => `<div class="pill ${e.pid === me.id ? 'me' : ''}" style="flex-wrap:wrap">
           <span class="tag ${e.loc}">${e.loc}</span>
-          <span class="pn">${esc(e.name)}${shiftTitles[e.sid] ? `<br><span style="font-weight:400;color:var(--muted);font-size:14px">${esc(shiftTitles[e.sid])}</span>` : ''}</span>
-          <span class="time">${rng(e)}</span></div>`;
+          <span class="pn" style="min-width:90px">${esc(e.name)}${shiftTitles[e.sid] ? `<br><span style="font-weight:400;color:var(--muted);font-size:14px">${esc(shiftTitles[e.sid])}</span>` : ''}</span>
+          <span class="time" style="font-size:16px;font-weight:700;color:var(--ink);white-space:nowrap">${rng(e)}</span>
+          ${admin && e.sid ? `<div style="flex-basis:100%;text-align:right"><button class="danger" style="width:auto;padding:6px 12px;font-size:13px" data-cancel="${e.sid}" data-key="${key}">Schicht absagen</button></div>` : ''}</div>`;
     if (working.length) {
       h += LOCS.map(l => {
         const g = working.filter(e => e.loc === l);
@@ -965,7 +968,7 @@ function dayHTML(key) {
 
   // ----- (só admin, dentro de Schichten): Neue Schicht — Personen pro Ort -----
   if (dayTab === 'shifts' && admin) {
-    h += `<div class="section" style="margin-top:26px;padding-top:18px;border-top:2px solid var(--line)"><h3>Neue Schicht — Personen pro Ort</h3><div class="stack">
+    h += `<div class="section" style="margin-top:26px;padding-top:18px;border-top:2px solid var(--line)"><h3>Neue Schicht erstellen</h3><div class="stack">
       ${LOCS.map(l => `<div class="locbox ${l}">
         <div class="lochead">${l}</div>
         <label>Name (optional) — alle sehen ihn<input type="text" id="fTitle-${l}" maxlength="120" placeholder="${l === 'VFL' ? 'z. B. A-Jugend gegen FC Bocholt' : 'z. B. Name der Veranstaltung'}" autocomplete="off"></label>
@@ -989,9 +992,9 @@ function dayHTML(key) {
     const hrs = [...Array(24).keys()].map(n => String(n).padStart(2, '0') + ':00');
     if (endSel !== '-' && endSel !== 'ende' && !hrs.includes(endSel)) hrs.push(endSel);
     const endOpts = `<option value="-" ${endSel === '-' ? 'selected' : ''}>– –</option><option value="ende" ${endSel === 'ende' ? 'selected' : ''}>bis Ende</option>` + hrs.map(t => `<option value="${t}" ${endSel === t ? 'selected' : ''}>${t}</option>`).join('');
-    h += `<div class="section"><h3>Mein Termin</h3><div class="stack">
+    h += `<div class="section"><h3>Neuen Termin erstellen</h3><div class="stack">
       <div class="pill"><span class="pn"><b>${esc(me.name)}</b></span><span class="time">${my ? rng(my) : ''}</span></div>
-      <div class="bigloc" id="segLoc"><button data-loc="BLUES" class="bl BLUES ${loc === 'BLUES' ? 'on' : ''}" style="height:84px">BLUES</button><button data-loc="VFL" class="bl VFL ${loc === 'VFL' ? 'on' : ''}" style="height:84px">VFL</button></div>
+      <div class="bigloc" id="segLoc"><button data-loc="BLUES" class="bl BLUES ${loc === 'BLUES' ? 'on' : ''}">BLUES</button><button data-loc="VFL" class="bl VFL ${loc === 'VFL' ? 'on' : ''}">VFL</button></div>
       <div class="row2">
         <label>Beginn<input type="time" id="pStart" value="${startV}"></label>
         <label>Ende (optional)<select id="pEnd" data-touched="0">${endOpts}</select></label>
