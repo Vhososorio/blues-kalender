@@ -89,7 +89,7 @@ header .who{font-size:13px;color:var(--muted)}
 
 .wk{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px}
 #app:not([hidden]){min-height:100%;display:flex;flex-direction:column}
-#tab-cal:not([hidden]){flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:28px}
+#tab-cal:not([hidden]){flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:28px;position:relative;perspective:1400px}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px}
 .d{aspect-ratio:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:12px;cursor:pointer;font-size:15px;font-weight:500;-webkit-tap-highlight-color:transparent}
 .d.out{color:var(--muted);opacity:.4}
@@ -1437,6 +1437,19 @@ function renderClosing() {
 function renderAdmin() {}
 
 function nav(dir) {
+  const host = document.getElementById('tab-cal');
+  const card = host && host.querySelector('.card');
+  const flip = (dir === 'next' || dir === 'prev') && card && card.animate && !host.hidden;
+  host.querySelectorAll('.flipclone').forEach(n => n.remove());
+  const mk = z => {
+    const c = card.cloneNode(true);
+    c.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+    c.classList.add('flipclone');
+    c.style.cssText = `position:absolute;left:${card.offsetLeft}px;top:${card.offsetTop}px;width:${card.offsetWidth}px;height:${card.offsetHeight}px;margin:0;z-index:${z};pointer-events:none;transform-origin:top center;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 14px 30px rgba(0,0,0,.35)`;
+    host.appendChild(c);
+    return c;
+  };
+  const oldPage = flip ? mk(1) : null;
   if (dir === 'today') {
     cur = startOfMonth(new Date());
     selected = iso(new Date());
@@ -1444,12 +1457,16 @@ function nav(dir) {
     cur = new Date(cur.getFullYear(), cur.getMonth() + (dir === 'next' ? 1 : -1), 1);
   }
   render();
-  if (dir === 'next' || dir === 'prev') {
-    const off = dir === 'next' ? 34 : -34;
-    ['grid', 'title'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el && el.animate) el.animate([{ transform: `translateY(${off}px)`, opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
-    });
+  if (!flip) return;
+  const opt = { duration: 560, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' };
+  if (dir === 'next') {
+    // a página velha vira-se para cima e revela a nova
+    oldPage.style.zIndex = 2;
+    oldPage.animate([{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(100deg)' }], opt).onfinish = () => oldPage.remove();
+  } else {
+    // a página nova cai de cima por cima da velha
+    const newPage = mk(2);
+    newPage.animate([{ transform: 'rotateX(100deg)' }, { transform: 'rotateX(0deg)' }], opt).onfinish = () => { newPage.remove(); oldPage.remove(); };
   }
 }
 
