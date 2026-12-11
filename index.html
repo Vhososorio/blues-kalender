@@ -665,9 +665,11 @@ function slotRowHTML(i, v, loc) {
     <div style="margin-bottom:8px"><b style="color:${col}">${loc ? loc + ' · ' : ''}Person ${i + 1}</b></div>
     <div class="row2">
       <label>Beginn<input type="time" class="sStart" value="${v.start}"></label>
-      <label>Ende<input type="time" class="sEnd" value="${v.end}" ${v.oe !== false ? 'disabled' : ''}></label>
+      <label>Ende<select class="sEnd">
+        <option value="" ${v.oe !== false ? 'selected' : ''}>bis Ende</option>
+        ${[...Array(24).keys()].map(h => { const t = String(h).padStart(2, '0') + ':00'; return `<option value="${t}" ${v.oe === false && v.end === t ? 'selected' : ''}>${t}</option>`; }).join('')}
+      </select></label>
     </div>
-    <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);margin-top:8px"><input type="checkbox" class="sOpen" ${v.oe !== false ? 'checked' : ''} style="width:auto;height:auto"> bis Ende</label>
     <label style="margin-top:8px">Admin einteilen (optional)<select class="sPerson">
       <option value="">— offen lassen —</option>
       ${people.filter(p => p.role === 'admin').map(p => `<option value="${p.id}" ${v.pid === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
@@ -684,8 +686,8 @@ function syncSlots(needId = 'fNeeded', boxId = 'slotRows') {
   const n = Math.max(0, Math.min(25, parseInt(field.value, 10) || 0));
   const old = [...box.querySelectorAll('.slot')].map(r => ({
     start: r.querySelector('.sStart').value,
-    end: r.querySelector('.sEnd').value,
-    oe: r.querySelector('.sOpen').checked,
+    end: r.querySelector('.sEnd').value || '04:00',
+    oe: r.querySelector('.sEnd').value === '',
     pid: r.querySelector('.sPerson').value
   }));
   const evT = boxId === 'evSlotRows' && document.getElementById('evTime') ? document.getElementById('evTime').value : '';
@@ -729,8 +731,8 @@ async function makeShifts(key, loc, rows, notifyAll, label, title) {
 function readSlotRows(boxId) {
   return [...document.querySelectorAll('#' + boxId + ' .slot')].map(r => ({
     start: r.querySelector('.sStart').value,
-    end: r.querySelector('.sEnd').value,
-    oe: r.querySelector('.sOpen').checked,
+    end: r.querySelector('.sEnd').value || '04:00',
+    oe: r.querySelector('.sEnd').value === '',
     pid: r.querySelector('.sPerson').value
   }));
 }
@@ -1495,7 +1497,6 @@ function alreadyBusy(pid, key, selEl) {
   return existing || inForm;
 }
 document.addEventListener('change', e => {
-  if (e.target.classList && e.target.classList.contains('sOpen')) { const end = e.target.closest('.slot').querySelector('.sEnd'); end.disabled = e.target.checked; return; }
   if (e.target.classList && e.target.classList.contains('sPerson') && e.target.value) {
     const pid = e.target.value;
     if (alreadyBusy(pid, dayKeyFor(e.target), e.target)) {
