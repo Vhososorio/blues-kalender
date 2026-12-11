@@ -282,6 +282,7 @@ if (!sb) throw new Error('Supabase konnte nicht gestartet werden (siehe Meldung 
 let me = null;            // { id, name, role }
 let people = [];          // [{ id, name }]
 let shifts = [];          // turnos criados pelo admin
+let guests = [];          // pessoas externas (só admin): [{ id, name, day, loc, start, end, oe }]
 let logs = [];            // horas registadas: [{ pid, name, day, loc, start, end }]
 let myAvail = {};         // { 'YYYY-MM-DD': 'available'|'unavailable' }
 let notifs = [];
@@ -491,6 +492,10 @@ async function loadAll() {
       .filter(a => a.status === 'assigned')
       .map(a => ({ pid: a.profile_id, name: capN(a.profiles ? a.profiles.name : '?') }))
   }));
+  {
+    const g = await sb.from('guest_entries').select('id,name,day,location_id,start_time,end_time,open_end');
+    guests = (g.data || []).map(r => ({ pid: 'g:' + r.id, gid: r.id, guest: true, name: capN(r.name), day: r.day, loc: r.location_id, start: r.start_time.slice(0, 5), end: r.end_time.slice(0, 5), oe: !!r.open_end, open: false, sid: '' }));
+  }
   logs = (wl.data || []).map(r => ({
     pid: r.profile_id,
     name: capN(r.profiles ? r.profiles.name : '?'),
@@ -857,10 +862,11 @@ function dayInfo(key) {
     for (let i = s.people.length; i < s.needed; i++)
       out.push({ name: 'Offen', loc: s.loc, start: s.start, end: s.end, oe: s.oe, pid: null, open: true, sid: s.id });
   });
-  // Só o admin vê toda a gente; cada trabalhador vê apenas as próprias horas
+  guests.filter(g => g.day === key).forEach(g => out.push({ ...g }));
+  // Só o admin vê toda a gente; cada trabalhador vê apenas as próprias horas (e as pessoas externas)
   let visible = out;
   if (!isAdmin()) {
-    visible = out.filter(e => e.pid === me.id);
+    visible = out.filter(e => e.pid === me.id || e.guest);
     openSlots.filter(o => o.day === key).forEach(o => {
       for (let i = 0; i < o.free; i++)
         visible.push({ name: 'Offen', loc: o.loc, start: o.start, end: o.end, oe: o.oe, pid: null, open: true, sid: o.sid });
@@ -902,6 +908,7 @@ function render() {
 }
 
 let editPid = null, edLoc = 'BLUES', addLocSel = 'BLUES';
+const entryOf = (key, pid) => dayInfo(key).find(e => !e.open && e.pid === pid) || guests.find(g => g.day === key && g.pid === pid);
 const endOptsFor = sel => {
   const hrs = [...Array(24).keys()].map(n => String(n).padStart(2, '0') + ':00');
   if (sel !== '-' && sel !== 'ende' && !hrs.includes(sel)) hrs.push(sel);
@@ -921,12 +928,13 @@ function editorHTML(e, key) {
 function addFormHTML(key) {
   const wd = parseKey(key).getDay(), def = (wd === 0 || wd === 6) ? '15:00' : '17:00';
   const free = people.filter(p => !dayInfo(key).some(e => !e.open && e.pid === p.id)).sort((a, b) => a.name.localeCompare(b.name));
-  return `<div class="section"><h3>Person hinzufügen</h3><div class="stack">
-    <select id="addPid"><option value="">Person wählen …</option>${free.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
+  return `<div class="section"><button class="ghost" style="width:100%" data-toggleadd="1">＋ Person hinzufügen</button>
+    <div id="addBox" hidden style="margin-top:10px"><div class="stack">
+    <label>Name<input type="text" id="addName" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" placeholder="Name eintippen …"></label>
     <div id="addLoc">${locBtns(addLocSel, 'data-addloc')}</div>
     <div class="row2"><label>Beginn<input type="time" id="addStart" value="${def}"></label>
       <label>Ende (optional)<select id="addEnd" data-touched="0">${endOptsFor(def >= '18:00' ? 'ende' : '-')}</select></label></div>
-    <button class="primary" data-addgo="${key}">Hinzufügen</button></div></div>`;
+    <button class="primary" data-addgo="${key}">Hinzufügen</button></div></div></div>`;
 }
 function dayHTML(key) {
   const d = parseKey(key);
@@ -954,13 +962,13 @@ function dayHTML(key) {
       h += `<div class="pill" style="margin-top:8px;background:rgba(48,209,88,.24);border:1px solid rgba(48,209,88,.55)"><span class="tag" style="background:#30d158;color:#04210d">KV</span>
         <span class="pn">${esc(m.title)}</span><span class="time">${m.time} Uhr</span></div>`;
     });
-    const working = list.filter(e => !e.open);
+    const working = list.filter(e => !e.open).sort((x, y) => x.start.localeCompare(y.start) || x.loc.localeCompare(y.loc));
     h += `<div class="section"><h3>${admin ? 'Wer arbeitet' : 'Mein Tag'}</h3>`;
     if (admin && working.length > 1) h += `<p class="hint" style="margin:0 0 10px">Zum Tauschen: die Punkte links gedrückt halten und auf eine andere Person ziehen.</p>`;
-    const pillHTML = e => `<div class="pill ${e.pid === me.id ? 'me' : ''}" style="flex-wrap:wrap" ${admin && !e.open ? `data-dragpid="${e.pid}" data-dragsid="${e.sid || ''}"` : ''}>
+    const pillHTML = e => `<div class="pill ${e.pid === me.id ? 'me' : ''}" style="flex-wrap:wrap" ${admin && !e.open && !e.guest ? `data-dragpid="${e.pid}" data-dragsid="${e.sid || ''}"` : ''}>
           <span class="tag ${e.loc}">${e.loc}</span>
-          ${admin && !e.open ? `<span class="grip" title="Ziehen zum Tauschen"><svg viewBox="0 0 18 18"><circle cx="6" cy="3" r="1.6"/><circle cx="12" cy="3" r="1.6"/><circle cx="6" cy="9" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="6" cy="15" r="1.6"/><circle cx="12" cy="15" r="1.6"/></svg></span>` : ''}
-          <span class="pn" style="min-width:90px;font-size:20px;font-weight:700">${esc(e.name)}${shiftTitles[e.sid] ? `<br><span style="font-weight:400;color:var(--muted);font-size:14px">${esc(shiftTitles[e.sid])}</span>` : ''}</span>
+          ${admin && !e.open && !e.guest ? `<span class="grip" title="Ziehen zum Tauschen"><svg viewBox="0 0 18 18"><circle cx="6" cy="3" r="1.6"/><circle cx="12" cy="3" r="1.6"/><circle cx="6" cy="9" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="6" cy="15" r="1.6"/><circle cx="12" cy="15" r="1.6"/></svg></span>` : ''}
+          <span class="pn" style="min-width:90px;font-size:20px;font-weight:700">${esc(e.name)}${e.guest ? ' <span style="font-size:12px;font-weight:600;color:var(--muted)">(extern)</span>' : ''}${shiftTitles[e.sid] ? `<br><span style="font-weight:400;color:var(--muted);font-size:14px">${esc(shiftTitles[e.sid])}</span>` : ''}</span>
           <span class="time" style="font-size:16px;font-weight:700;color:var(--ink);white-space:nowrap">${rng(e)}</span>
           ${admin && !e.open ? `<div style="flex-basis:100%;display:flex;justify-content:flex-end;gap:8px"><button class="ghost" style="width:auto;padding:6px 12px;font-size:14px" data-edit="${e.pid}" data-sid="${e.sid || ''}">✎ Bearbeiten</button>${e.sid ? `<button class="danger" style="width:auto;padding:6px 12px;font-size:13px" data-cancel="${e.sid}" data-key="${key}">Schicht absagen</button>` : ''}</div>` : ''}</div>${admin && editPid === e.pid ? editorHTML(e, key) : ''}`;
     if (working.length) {
@@ -1257,15 +1265,17 @@ async function openClosing(key) {
   const { data, error } = await sb.from('final_hours')
     .select('profile_id,location_id,start_time,end_time,hourly_rate').eq('day', key);
   if (error) { alert(error.message); return; }
-  const rows = (data && data.length)
-    ? data.map(r => ({
+  const gf = await sb.from('guest_final_hours').select('guest_id,name,location_id,start_time,end_time,hourly_rate').eq('day', key);
+  const guestSaved = (gf.data || []).map(r => ({ pid: 'g:' + r.guest_id, name: capN(r.name), loc: r.location_id, start: r.start_time.slice(0, 5), end: r.end_time.slice(0, 5), rate: Number(r.hourly_rate) }));
+  const rows = ((data && data.length) || guestSaved.length)
+    ? (data || []).map(r => ({
         pid: r.profile_id,
         name: (people.find(p => p.id === r.profile_id) || {}).name || '?',
         loc: r.location_id,
         start: r.start_time.slice(0, 5),
         end: r.end_time.slice(0, 5),
         rate: Number(r.hourly_rate)
-      }))
+      })).concat(guestSaved)
     // ainda sem abrir o fim do dia: sugere quem estava escalado ou registou horas
     : dayInfo(key).filter(e => !e.open && e.pid).map(e => ({
         pid: e.pid, name: e.name, loc: e.loc, start: e.start, end: '', rate: DEFAULT_RATE
@@ -1306,7 +1316,18 @@ function addClosingRow() {
 async function saveClosing(key) {
   const m = document.getElementById('cMsg');
   m.style.color = 'var(--danger)';
-  const rows = [...document.querySelectorAll('#closingRows .crow')].map(r => ({
+  const allRows = [...document.querySelectorAll('#closingRows .crow')];
+  const guestRows = allRows.filter(r => r.dataset.pid.startsWith('g:')).map(r => ({
+    guest_id: r.dataset.pid.slice(2),
+    day: key,
+    name: (guests.find(g => g.pid === r.dataset.pid) || {}).name || r.querySelector('b').textContent,
+    location_id: r.dataset.rloc,
+    start_time: r.querySelector('.cStart').value,
+    end_time: r.querySelector('.cEnd').value,
+    hourly_rate: parseFloat(r.querySelector('.cRate').value),
+    created_by: me.id
+  }));
+  const rows = allRows.filter(r => !r.dataset.pid.startsWith('g:')).map(r => ({
     profile_id: r.dataset.pid,
     day: key,
     location_id: r.dataset.rloc,
@@ -1315,7 +1336,7 @@ async function saveClosing(key) {
     hourly_rate: parseFloat(r.querySelector('.cRate').value),
     created_by: me.id
   }));
-  if (rows.some(r => !r.start_time || !r.end_time || isNaN(r.hourly_rate) || r.hourly_rate < 0)) {
+  if ([...rows, ...guestRows].some(r => !r.start_time || !r.end_time || isNaN(r.hourly_rate) || r.hourly_rate < 0)) {
     m.textContent = 'Bitte bei allen Zeiten und Stundenlohn ausfüllen.'; return;
   }
   // tira do dia quem foi removido da lista
@@ -1326,6 +1347,14 @@ async function saveClosing(key) {
   if (rows.length) {
     const { error: e2 } = await sb.from('final_hours').upsert(rows, { onConflict: 'profile_id,day' });
     if (e2) { m.textContent = e2.message; return; }
+  }
+  let gdel = sb.from('guest_final_hours').delete().eq('day', key);
+  if (guestRows.length) gdel = gdel.not('guest_id', 'in', `(${guestRows.map(r => r.guest_id).join(',')})`);
+  const { error: e3 } = await gdel;
+  if (e3) { m.textContent = e3.message; return; }
+  if (guestRows.length) {
+    const { error: e4 } = await sb.from('guest_final_hours').upsert(guestRows, { onConflict: 'guest_id' });
+    if (e4) { m.textContent = e4.message; return; }
   }
   m.style.color = 'var(--ok)';
   m.textContent = 'Gespeichert ✓';
@@ -1677,7 +1706,8 @@ document.addEventListener('click', async e => {
   if (t.dataset.delmeeting) { deleteMeeting(t.dataset.delmeeting, t.dataset.key); return; }
   if (t.dataset.reqswap) { requestSwap(t.dataset.reqswap); return; }
   if (t.dataset.cancelswap) { cancelSwap(t.dataset.cancelswap, t.dataset.key); return; }
-  if (t.dataset.edit) { editPid = editPid === t.dataset.edit ? null : t.dataset.edit; const en = dayInfo(selected).find(x => !x.open && x.pid === t.dataset.edit); if (en) edLoc = en.loc; openDay(selected); return; }
+  if (t.dataset.edit) { editPid = editPid === t.dataset.edit ? null : t.dataset.edit; const en = entryOf(selected, t.dataset.edit); if (en) edLoc = en.loc; openDay(selected); return; }
+  if (t.dataset.toggleadd) { const b = document.getElementById('addBox'); b.hidden = !b.hidden; if (!b.hidden) b.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
   if (t.dataset.edclose) { editPid = null; openDay(selected); return; }
   if (t.dataset.edloc) { edLoc = t.dataset.edloc; document.querySelectorAll('#edLoc button').forEach(b => b.classList.toggle('on', b.dataset.edloc === edLoc)); return; }
   if (t.dataset.addloc) { addLocSel = t.dataset.addloc; document.querySelectorAll('#addLoc button').forEach(b => b.classList.toggle('on', b.dataset.addloc === addLocSel)); return; }
@@ -1957,21 +1987,40 @@ const readTimes = (sId, eId) => {
   return { start: s, end: ev === '-' ? s : (ev === 'ende' ? '04:00' : ev), oe: ev === 'ende' };
 };
 async function adminAddEntry(key) {
-  const pid = document.getElementById('addPid').value;
-  if (!pid) { alert('Bitte zuerst eine Person wählen.'); return; }
+  const raw = (document.getElementById('addName').value || '').trim().replace(/\s+/g, ' ');
+  if (!raw) { alert('Bitte einen Namen eintippen.'); return; }
   const t = readTimes('addStart', 'addEnd');
   if (!t.start) { alert('Bitte die Beginn-Zeit eintragen.'); return; }
-  const { error } = await sb.rpc('admin_set_log', { p_day: key, p_profile: pid, p_loc: addLocSel, p_start: t.start, p_end: t.end, p_open_end: t.oe });
-  if (error) { alert(error.message); return; }
-  if (pid !== me.id) await notify([pid], `Neue Schicht bei ${addLocSel}`, whenTxt(key, t));
+  const low = raw.toLowerCase();
+  let match = people.find(p => p.name.toLowerCase() === low);
+  if (!match) {
+    const cands = people.filter(p => p.name.toLowerCase().startsWith(low) || p.name.toLowerCase().split(' ').some(w => w.startsWith(low)));
+    if (cands.length === 1 && confirm(`Meinst du ${cands[0].name}? (OK = ${cands[0].name} benachrichtigen, Abbrechen = „${capN(raw)}“ als externe Person)`)) match = cands[0];
+  }
+  if (match) {
+    if (dayInfo(key).some(e => !e.open && e.pid === match.id)) { alert(`${match.name} arbeitet an diesem Tag schon. Bitte dort auf „Bearbeiten“ tippen.`); return; }
+    const { error } = await sb.rpc('admin_set_log', { p_day: key, p_profile: match.id, p_loc: addLocSel, p_start: t.start, p_end: t.end, p_open_end: t.oe });
+    if (error) { alert(error.message); return; }
+    if (match.id !== me.id) await notify([match.id], `Neue Schicht bei ${addLocSel}`, whenTxt(key, t));
+    toast(`${match.name} hinzugefügt – Benachrichtigung gesendet ✓`);
+  } else {
+    const nm = capN(raw);
+    const { error } = await sb.from('guest_entries').insert({ day: key, location_id: addLocSel, start_time: t.start, end_time: t.end, open_end: t.oe, name: nm });
+    if (error) { alert(error.message); return; }
+    toast(`${nm} als externe Person eingetragen ✓`);
+  }
   await loadAll();
   openDay(key);
-  toast('Person hinzugefügt ✓');
 }
 async function adminSaveEntry(key, pid, sid) {
-  const old = dayInfo(key).find(e => !e.open && e.pid === pid);
+  const old = entryOf(key, pid);
   const t = readTimes('edStart', 'edEnd');
   if (!old || !t.start) { alert('Bitte die Beginn-Zeit eintragen.'); return; }
+  if (old.guest) {
+    const { error } = await sb.from('guest_entries').update({ location_id: edLoc, start_time: t.start, end_time: t.end, open_end: t.oe }).eq('id', old.gid);
+    if (error) { alert(error.message); return; }
+    editPid = null; await loadAll(); openDay(key); toast('Gespeichert ✓'); return;
+  }
   let notifyIds = [pid];
   if (sid) {
     const sh = shifts.find(x => x.id === sid);
@@ -1990,8 +2039,13 @@ async function adminSaveEntry(key, pid, sid) {
   toast('Gespeichert ✓');
 }
 async function adminRemoveEntry(key, pid, sid) {
-  const old = dayInfo(key).find(e => !e.open && e.pid === pid);
+  const old = entryOf(key, pid);
   if (!old || !confirm(`${old.name} aus diesem Tag entfernen?`)) return;
+  if (old.guest) {
+    const { error } = await sb.from('guest_entries').delete().eq('id', old.gid);
+    if (error) { alert(error.message); return; }
+    editPid = null; await loadAll(); openDay(key); toast('Entfernt ✓'); return;
+  }
   if (sid) {
     const { error } = await sb.from('shift_assignments').delete().eq('shift_id', sid).eq('profile_id', pid);
     if (error) { alert(error.message); return; }
