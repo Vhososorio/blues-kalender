@@ -704,8 +704,6 @@ function readSlotRows(boxId) {
 }
 function checkSlotRows(rows) {
   if (rows.some(r => !r.start || !r.end)) { alert('Bitte alle Zeiten ausfüllen.'); return false; }
-  const chosen = rows.map(r => r.pid).filter(Boolean);
-  if (new Set(chosen).size !== chosen.length) { alert('Eine Person kann nur einmal eingeteilt werden.'); return false; }
   return true;
 }
 
@@ -1361,7 +1359,12 @@ document.addEventListener('click', async e => {
   if (t.dataset.tab) { showTab(t.dataset.tab); return; }
   if (t.dataset.closesheet) { closeSheet(); return; }
   if (t.dataset.daytab) { dayTab = t.dataset.daytab; openSheet(dayHTML(selected)); syncAllSlots(); return; }
-  if (t.dataset.claim) { if (confirm('Diese Schicht übernehmen?')) claimShift(t.dataset.claim, t.dataset.key); return; }
+  if (t.dataset.claim) {
+    const busy = dayInfo(t.dataset.key).some(e => !e.open && e.pid === me.id);
+    const q = busy ? 'Du hast an diesem Tag schon einen Termin. Trotzdem noch eine Schicht übernehmen?' : 'Diese Schicht übernehmen?';
+    if (confirm(q)) claimShift(t.dataset.claim, t.dataset.key);
+    return;
+  }
   if (t.dataset.evloc) {
     evLoc = t.dataset.evloc;
     document.querySelectorAll('.bigloc .bl').forEach(b => b.classList.toggle('on', b.dataset.evloc === evLoc));
@@ -1407,6 +1410,24 @@ document.addEventListener('click', async e => {
 
 document.getElementById('backdrop').onclick = closeSheet;
 // Mudar o número de pessoas muda o número de linhas de horário
+// Aviso: pessoa já tem um termo nesse dia (continua possível, se confirmar)
+function dayKeyFor(el) {
+  return el.closest('#evSlotRows') ? document.getElementById('evDay').value : selected;
+}
+function alreadyBusy(pid, key, selEl) {
+  const existing = dayInfo(key).some(e => !e.open && e.pid === pid);
+  const inForm = [...document.querySelectorAll('.sPerson')].some(x => x !== selEl && x.value === pid);
+  return existing || inForm;
+}
+document.addEventListener('change', e => {
+  if (e.target.classList && e.target.classList.contains('sPerson') && e.target.value) {
+    const pid = e.target.value;
+    if (alreadyBusy(pid, dayKeyFor(e.target), e.target)) {
+      const nm = (people.find(p => p.id === pid) || {}).name || 'Diese Person';
+      if (!confirm(`${nm} hat an diesem Tag schon einen Termin. Trotzdem noch einen zweiten eintragen?`)) e.target.value = '';
+    }
+  }
+});
 document.addEventListener('change', e => {
   if (e.target.id === 'evTime') {
     const prev = e.target.dataset.prev, now = e.target.value;
