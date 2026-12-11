@@ -786,7 +786,7 @@ async function markAllRead() {
 
 // ----- vistas -----
 // Junta horas registadas e turnos do admin para um dia
-const rng = o => o.oe ? `${o.start} bis Ende` : `${rng(o)}`;
+const rng = o => o.oe ? `${o.start} bis Ende` : `${o.start}–${o.end}`;
 function dayInfo(key) {
   const out = [];
   logs.filter(l => l.day === key).forEach(l =>
