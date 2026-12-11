@@ -297,6 +297,7 @@ let events = [];          // Veranstaltung (texto livre): [{ id, day, title }]
 let dayTab = 'create';
 let editMine = null;
 let cancelReqs = [];
+let cancelAll = [];
 let roster = [];
 let evLoc = null;
 let swapStatus = {};      // estado dos pedidos de troca referidos nos avisos
@@ -472,7 +473,7 @@ async function start(userId) {
 }
 
 async function loadAll() {
-  { const cr = await sb.from('cancel_requests').select('profile_id,day').eq('profile_id', me.id); cancelReqs = (cr.data || []).map(x => x.day); }
+  { const cr = await sb.from('cancel_requests').select('profile_id,day'); cancelAll = (cr.data || []).map(x => x.profile_id + '|' + x.day); cancelReqs = (cr.data || []).filter(x => x.profile_id === me.id).map(x => x.day); }
   if (me && me.role !== 'admin') {
     const r = await sb.rpc('day_roster');
     roster = (r.data || []).map(x => ({ name: capN(x.name), loc: x.location_id, day: x.day, start: x.start_time.slice(0, 5), end: x.end_time.slice(0, 5), oe: !!x.open_end, pid: x.profile_id, open: false, sid: x.shift_id || '' }));
@@ -1173,8 +1174,9 @@ function claimBtnHTML(n) {
   if (c.cancel) {
     if (!isAdmin()) return '';
     const still = logs.some(l => l.day === c.day && l.pid === c.pid) || (c.sid && shifts.some(x => x.id === c.sid && x.people.some(p => p.pid === c.pid)));
-    return still ? `<button class="danger" style="margin-top:10px;width:100%" data-confirmcancel="${n.id}">Absage bestätigen</button>`
-      : '<div style="color:var(--ok);font-weight:700;margin-top:8px">✓ Erledigt</div>';
+    if (!still) return '<div style="color:var(--ok);font-weight:700;margin-top:8px">✓ Erledigt</div>';
+    if (!cancelAll.includes(c.pid + '|' + c.day)) return '<div style="color:#ff6961;font-weight:700;margin-top:8px">✕ Abgelehnt</div>';
+    return `<div style="display:flex;gap:8px;margin-top:10px"><button class="primary" style="flex:1;background:#30d158;color:#04210d" data-confirmcancel="${n.id}">Bestätigen</button><button class="danger" style="flex:1" data-rejectcancel="${n.id}">Ablehnen</button></div>`;
   }
   const mineAlready = dayInfo(c.day).some(e => !e.open && e.pid === me.id && e.loc === c.loc && e.start === c.start);
   if (mineAlready) return '<div style="color:var(--ok);font-weight:700;margin-top:8px">✓ Du bist dabei</div>';
@@ -1200,13 +1202,14 @@ function openNotifs() {
   const list = notifs.length
     ? notifs.map(n => {
       const k = notifKind(n.title || '');
-      const col = k === 'red' ? '#ff6961' : k === 'green' ? '#30d158' : '';
+      const col = /^Deine Absage bei/.test(n.title || '') ? '#fff' : k === 'red' ? '#ff6961' : k === 'green' ? '#30d158' : '';
       const bg = '';
-      const ttl = (k === 'red' && !/^🚨/.test(n.title) ? '🚨 ' : k === 'green' && !/^✅/.test(n.title) ? '✅ ' : '') + n.title;
+      const am = /^(?:🚨 )?Deine Absage bei (.+?) wurde (nicht )?bestätigt$/.exec(n.title || '');
+      const ttl = am ? '' : (k === 'red' && !/^🚨/.test(n.title) ? '🚨 ' : k === 'green' && !/^✅/.test(n.title) ? '✅ ' : '') + n.title;
       const sw = n.ref_id ? swapStatus[n.ref_id] : null;
       const closedTxt = sw ? ({ accepted: `✅ Übernommen von ${esc(sw.who || 'einem Kollegen')}`, cancelled: 'Der Tausch wurde zurückgezogen.', released: 'Vom Admin freigegeben.' }[sw.st] || 'Nicht mehr offen.') : 'Nicht mehr offen.';
       return `<div class="pill" style="display:block;${bg}">
-        <b style="${col ? `color:${col};font-size:17px` : ''}">${esc(ttl)}</b>${n.read_at ? '' : ' <span style="color:var(--accent)">●</span>'}
+        <b style="${col ? `color:${col};font-size:17px` : ''}">${am ? `Deine Absage bei ${esc(am[1])} wurde <span style="color:${am[2] ? '#ff6961' : '#30d158'}">${am[2] ? 'nicht bestätigt' : 'bestätigt'}</span>` : esc(ttl)}</b>${n.read_at ? '' : ' <span style="color:var(--accent)">●</span>'}
         <div class="time" style="color:var(--ink);font-size:15px;line-height:1.45;margin-top:4px">${esc(n.body || '').replace(/(Am [^·\n]+? · \d{2}:\d{2}(?:–\d{2}:\d{2})? Uhr(?: bis Ende)?)/, '<span style="display:block;font-size:19px;font-weight:700">$1</span>').replace(/\b(BLUES|VFL)\b/g, (m) => `<b style="color:${m === 'BLUES' ? '#4da3ff' : '#ffa830'}">${m}</b>`)}</div>
         ${n.claim ? claimBtnHTML(n) : ''}
         ${n.ref_id && /Schichttausch gesucht/.test(n.title) ? (swaps.some(x => x.id === n.ref_id && x.rid !== me.id)
@@ -1769,6 +1772,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.create) { createShift(t.dataset.create); return; }
   if (t.dataset.absage) { requestCancel(t.dataset.absage, t.dataset.sid); return; }
   if (t.dataset.dellog) { if (isAdmin()) deleteHours(t.dataset.dellog); else requestCancel(t.dataset.dellog); return; }
+  if (t.dataset.rejectcancel) { rejectCancel(t.dataset.rejectcancel); return; }
   if (t.dataset.confirmcancel) { confirmCancel(t.dataset.confirmcancel); return; }
   if (t.dataset.cancel) { cancelShift(t.dataset.cancel, t.dataset.key); return; }
   if (t.dataset.unassign) { unassign(t.dataset.unassign, t.dataset.pid, t.dataset.key); return; }
@@ -2134,6 +2138,22 @@ async function requestCancel(key, sid) {
   toast('Absage gesendet ✓ – ein Admin muss bestätigen');
   render();
   if (!document.getElementById('sheet').hidden) openDay(key, true);
+}
+async function rejectCancel(nid) {
+  const n = notifs.find(x => x.id === nid);
+  if (!n || !n.claim || !n.claim.cancel) return;
+  const { pid, day, sid } = n.claim;
+  const lg = logs.find(l => l.day === day && l.pid === pid);
+  const sh = sid ? shifts.find(x => x.id === sid) : null;
+  const en = lg || (sh && { loc: sh.loc, start: sh.start, end: sh.end, oe: sh.oe });
+  if (!en) { await loadAll(); openNotifs(); return; }
+  if (!confirm('Absage nicht bestätigen? Die Person bleibt eingeteilt.')) return;
+  const { error } = await sb.from('cancel_requests').delete().eq('profile_id', pid).eq('day', day);
+  if (error) { alert(error.message); return; }
+  await notify([pid], `Deine Absage bei ${en.loc} wurde nicht bestätigt`, whenTxt(day, en));
+  await loadAll();
+  openNotifs();
+  toast('Absage abgelehnt');
 }
 async function confirmCancel(nid) {
   const n = notifs.find(x => x.id === nid);
