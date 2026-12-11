@@ -986,13 +986,13 @@ function openNotifs() {
       const closedTxt = sw ? ({ accepted: `✅ Übernommen von ${esc(sw.who || 'einem Kollegen')}`, cancelled: 'Der Tausch wurde zurückgezogen.', released: 'Vom Admin freigegeben.' }[sw.st] || 'Nicht mehr offen.') : 'Nicht mehr offen.';
       return `<div class="pill" style="display:block;${bg}">
         <b style="${col ? `color:${col};font-size:17px` : ''}">${esc(ttl)}</b>${n.read_at ? '' : ' <span style="color:var(--accent)">●</span>'}
-        <div class="time" style="${k === 'red' ? 'color:#ff8a84;font-weight:600' : k === 'green' ? 'color:var(--ink)' : ''}">${esc(n.body || '').replace(/\b(BLUES|VFL)\b/g, (m) => `<b style="color:${m === 'BLUES' ? '#4da3ff' : '#ffa830'}">${m}</b>`)}</div>
-        <div class="time">${new Date(n.created_at).toLocaleString('de-DE')}</div>
+        <div class="time" style="color:var(--ink)">${esc(n.body || '').replace(/\b(BLUES|VFL)\b/g, (m) => `<b style="color:${m === 'BLUES' ? '#4da3ff' : '#ffa830'}">${m}</b>`)}</div>
         ${n.ref_id && /Schichttausch gesucht/.test(n.title) ? (swaps.some(x => x.id === n.ref_id && x.rid !== me.id)
           ? `<button class="primary" style="margin-top:8px" data-takeswap="${n.ref_id}">Übernehmen</button>`
           : `<div style="color:${sw && sw.st === 'accepted' ? '#30d158;font-weight:700' : 'var(--muted)'};margin-top:6px">${closedTxt}</div>`) : ''}
         ${n.needs_ack ? (n.ack_at ? '<div style="color:var(--ok);font-weight:700;margin-top:6px">✓ Bestätigt</div>'
-          : `<button class="primary" style="margin-top:8px" data-ack="${n.id}">Bestätigen</button>`) : ''}</div>`;
+          : `<button class="primary" style="margin-top:8px" data-ack="${n.id}">Bestätigen</button>`) : ''}
+        <div class="time" style="text-align:right;margin-top:8px">${new Date(n.created_at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div></div>`;
     }).join('')
     : '<div class="empty">Keine Benachrichtigungen.</div>';
   openSheet(`<div class="grab"></div><h2 class="sh-title">Benachrichtigungen</h2><div class="section">${list}</div>
