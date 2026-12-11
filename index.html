@@ -855,7 +855,7 @@ function dayHTML(key) {
   if (admin) tabs.push(['create', 'Erstellen']);
   tabs.push(['who', 'Wer arbeitet']);
   if (admin && (parseKey(key).getDay() === 6 || meetings.some(m => m.day === key))) tabs.push(['meet', 'KV']);
-  tabs.push(['swap', 'Tauschen']);
+  if (admin) tabs.push(['shifts', 'Schichten']);
   if (!tabs.some(t => t[0] === dayTab)) dayTab = admin ? 'create' : 'who';
 
   let h = `<div class="grab"></div>
@@ -901,8 +901,8 @@ function dayHTML(key) {
     }
   }
 
-  // ----- Aba 2 (só admin): Erstellen -----
-  if (dayTab === 'create' && admin) {
+  // ----- Aba (só admin): Schichten an diesem Tag -----
+  if (dayTab === 'shifts' && admin) {
     const dayShifts = shifts.filter(s => s.day === key).sort((x, y) => x.loc.localeCompare(y.loc) || x.start.localeCompare(y.start));
     let list = '';
     LOCS.forEach(l => {
@@ -924,6 +924,11 @@ function dayHTML(key) {
       });
       list += `</div>`;
     });
+    h += list ? `<div class="section"><h3>Schichten an diesem Tag</h3>${list}</div>` : `<div class="section"><h3>Schichten an diesem Tag</h3><div class="empty">An diesem Tag gibt es noch keine Schichten.</div></div>`;
+  }
+
+  // ----- Aba 2 (só admin): Erstellen -----
+  if (dayTab === 'create' && admin) {
     h += `<div class="section"><h3>Neue Schicht — Personen pro Ort</h3><div class="stack">
       ${LOCS.map(l => `<div class="locbox ${l}">
         <div class="lochead">${l}</div>
@@ -936,7 +941,6 @@ function dayHTML(key) {
         <button class="primary" data-create="${key}">Schicht erstellen</button>
       </div>
     </div></div>`;
-    if (list) h += `<div class="section" style="margin-top:26px;padding-top:18px;border-top:2px solid var(--line)"><h3>Schichten an diesem Tag</h3>${list}</div>`;
   }
 
   // ----- Aba (só admin): Versammlung -----
