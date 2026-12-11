@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#f5f5f7">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -25,7 +25,9 @@
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;min-height:100vh}
+html{height:100%;overflow:hidden;background:var(--bg);overscroll-behavior:none}
+body{margin:0 auto;max-width:520px;height:100%;height:100dvh;display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none;touch-action:pan-y;-webkit-user-select:none;user-select:none;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+input,select,textarea{-webkit-user-select:text;user-select:text;font-size:16px}
 button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:11px 14px;background:var(--card);color:var(--ink);box-shadow:var(--shadow);-webkit-tap-highlight-color:transparent}
 button.primary{background:var(--accent);color:var(--accent-ink);font-weight:600;width:100%}
 button.ghost{background:transparent;box-shadow:none;color:var(--accent);font-weight:600}
@@ -36,12 +38,20 @@ button.noOn{background:var(--danger);color:#fff;font-weight:600}
 input,select{font:inherit;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);min-width:0}
 label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
 
-header{position:sticky;top:0;z-index:5;background:var(--bg);padding:16px 18px 10px;display:flex;align-items:center;gap:10px}
+header{flex:none;z-index:5;background:var(--bg);padding:max(14px,env(safe-area-inset-top)) 18px 10px;display:flex;align-items:center;gap:10px}
 header h1{font-size:22px;margin:0;flex:1;font-weight:700;letter-spacing:-.3px}
 header .who{font-size:13px;color:var(--muted)}
 .badge{position:absolute;top:-2px;right:-2px;background:var(--danger);color:#fff;border-radius:9px;font-size:10px;min-width:18px;height:18px;line-height:18px;text-align:center;padding:0 4px;font-weight:700}
 
-.wrap{max-width:560px;margin:0 auto;padding:0 14px 40px}
+.wrap{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 14px 24px}
+.tabbar{flex:none;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.tabbar button{flex:1;box-shadow:none;background:transparent;color:var(--muted);padding:6px 2px;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:10px}
+.tabbar button .ti{font-size:20px;line-height:22px}
+.tabbar button.on{color:var(--accent)}
+.prow2{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);font-size:15px}
+.prow2:first-of-type{border-top:0}
+.prow2 .grow{flex:1}
+.hint{color:var(--muted);font-size:13px;margin:0 0 10px}
 .card{background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:14px}
 
 .calhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 4px 12px}
@@ -67,7 +77,7 @@ header .who{font-size:13px;color:var(--muted)}
 .legend span{display:flex;align-items:center;gap:6px}
 
 .backdrop{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:20}
-.sheet{position:fixed;left:0;right:0;bottom:0;max-height:90vh;overflow:auto;background:var(--card);border-radius:24px 24px 0 0;z-index:21;padding:10px 18px 30px;box-shadow:0 -8px 30px rgba(0,0,0,.15);max-width:560px;margin:0 auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:90vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--card);border-radius:24px 24px 0 0;z-index:21;padding:10px 18px calc(30px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.15);max-width:520px;margin:0 auto}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
 .sh-title{font-size:20px;margin:0 0 4px;font-weight:700;text-transform:capitalize}
 .sub{font-size:13px;color:var(--muted);margin-bottom:14px}
@@ -107,7 +117,7 @@ header .who{font-size:13px;color:var(--muted)}
   <h1>BLUES / VFL</h1>
   <span class="who" id="who"></span>
   <button class="icon" id="bell" hidden aria-label="Benachrichtigungen">🔔<span class="badge" id="badge" hidden></span></button>
-  <button id="logout" hidden>Abmelden</button>
+  <button id="logout" hidden style="display:none">Abmelden</button>
 </header>
 
 <div class="wrap">
@@ -126,29 +136,41 @@ header .who{font-size:13px;color:var(--muted)}
   </section>
 
   <section id="app" hidden>
-    <div class="card">
-      <div class="calhead">
-        <h2 id="title" data-yearpick="1" style="cursor:pointer"></h2>
-        <div class="nav">
-          <button data-nav="prev" aria-label="Vorheriger Monat">‹</button>
-          <button data-nav="today">Heute</button>
-          <button data-nav="next" aria-label="Nächster Monat">›</button>
+    <div class="tab" id="tab-cal">
+      <div class="card">
+        <div class="calhead">
+          <h2 id="title" data-yearpick="1" style="cursor:pointer"></h2>
+          <div class="nav">
+            <button data-nav="prev" aria-label="Vorheriger Monat">‹</button>
+            <button data-nav="today">Heute</button>
+            <button data-nav="next" aria-label="Nächster Monat">›</button>
+          </div>
+        </div>
+        <div class="wk" id="wk"></div>
+        <div class="grid" id="grid"></div>
+        <div class="legend">
+          <span><i class="dot BLUES"></i>BLUES</span>
+          <span><i class="dot VFL"></i>VFL</span>
+          <span><i class="dot open"></i>Offen</span>
+          <span><i class="dot meet"></i>Versammlung</span>
         </div>
       </div>
-      <div class="wk" id="wk"></div>
-      <div class="grid" id="grid"></div>
-      <div class="legend">
-        <span><i class="dot BLUES"></i>BLUES</span>
-        <span><i class="dot VFL"></i>VFL</span>
-        <span><i class="dot open"></i>Offen</span>
-        <span><i class="dot meet"></i>Versammlung</span>
-      </div>
+      <p class="empty" style="text-align:center">Tippe auf einen Tag, um deine Zeiten einzutragen.</p>
     </div>
-    <div id="swapBox" class="card" style="margin-top:14px" hidden></div>
-    <div id="pushBox" class="card" style="margin-top:14px" hidden></div>
-    <p class="empty" style="text-align:center">Tippe auf einen Tag, um zu sehen, wer arbeitet, und deine Zeiten einzutragen.</p>
+    <div class="tab" id="tab-plan" hidden><div class="card" id="planBox"></div></div>
+    <div class="tab" id="tab-swap" hidden>
+      <div id="swapBox" class="card" hidden></div>
+      <div class="card" id="swapEmpty"><div class="empty">Keine offenen Tauschanfragen.<br>Zum Tauschen: Tag öffnen → „Schicht tauschen“.</div></div>
+    </div>
+    <div class="tab" id="tab-admin" hidden><div class="card" id="adminBox"></div></div>
+    <div class="tab" id="tab-more" hidden>
+      <div id="pushBox" class="card" hidden></div>
+      <div class="card" style="margin-top:14px"><button class="primary" id="logout2">Abmelden</button></div>
+    </div>
   </section>
 </div>
+
+<nav class="tabbar" id="tabbar" hidden></nav>
 
 <div id="backdrop" class="backdrop" hidden></div>
 <div id="sheet" class="sheet" hidden><div id="sheetBody"></div></div>
@@ -205,6 +227,7 @@ function showLogin() {
   document.getElementById('logout').hidden = true;
   document.getElementById('bell').hidden = true;
   document.getElementById('who').textContent = '';
+  document.getElementById('tabbar').hidden = true;
   closeSheet();
 }
 
@@ -291,6 +314,7 @@ document.getElementById('mainBtn').onclick = () => {
 };
 document.getElementById('forgot').onclick = e => { e.preventDefault(); setMode('forgot'); };
 document.getElementById('toggleMode').onclick = e => { e.preventDefault(); setMode(mode === 'signin' ? 'signup' : 'signin'); };
+document.getElementById('logout2').onclick = () => document.getElementById('logout').onclick();
 document.getElementById('logout').onclick = async () => { await removePushRow(); sb.auth.signOut(); };
 
 sb.auth.onAuthStateChange((event, session) => {
@@ -319,6 +343,7 @@ async function start(userId) {
   document.getElementById('who').textContent = me.name + (isAdmin() ? ' · admin' : '');
   document.getElementById('wk').innerHTML = DAYS.map(d => `<div>${d}</div>`).join('');
   await loadAll();
+  showTab('cal');
   refreshPushBox();
 }
 
@@ -444,6 +469,7 @@ async function takeSwap(id) {
 
 function renderSwaps() {
   const box = document.getElementById('swapBox');
+  document.getElementById('swapEmpty').hidden = swaps.length > 0;
   if (!swaps.length) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
   box.innerHTML = `<h3 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)">Offene Tauschanfragen</h3>` +
@@ -645,6 +671,9 @@ function render() {
   badge.hidden = unread === 0;
   badge.textContent = unread;
   renderSwaps();
+  renderPlan();
+  renderAdmin();
+  renderTabbar();
 }
 
 function dayHTML(key) {
@@ -725,7 +754,7 @@ function dayHTML(key) {
     </div></div>`;
     h += `<div class="section"><h3>Admin · Kellnerversammlung</h3>
       <div class="row2">
-        <label>Uhrzeit<input type="time" id="mTime" value="16:00"></label>
+        <label>Uhrzeit<input type="time" id="mTime" value="13:30"></label>
         <div style="align-self:end"><button class="primary" data-createmeeting="${key}">Versammlung anlegen</button></div>
       </div></div>`;
   }
@@ -993,6 +1022,75 @@ async function refreshPushBox() {
     <button class="primary" data-enablepush="1">Benachrichtigungen aktivieren</button>`);
 }
 
+// ----- Abas (navegação em baixo) -----
+let curTab = 'cal';
+function tabList() {
+  const t = [['cal', '📅', 'Kalender'], ['plan', '🗓️', 'Mein Plan'], ['swap', '🔄', 'Tausch']];
+  if (isAdmin()) t.push(['admin', '🛠️', 'Verwaltung']);
+  t.push(['more', '⚙️', 'Mehr']);
+  return t;
+}
+function renderTabbar() {
+  const bar = document.getElementById('tabbar');
+  bar.hidden = !me;
+  if (!me) return;
+  const swapN = swaps.filter(s => s.rid !== me.id).length;
+  bar.innerHTML = tabList().map(([k, ic, lb]) =>
+    `<button data-tab="${k}" class="${k === curTab ? 'on' : ''}"><span class="ti">${ic}</span>${lb}${k === 'swap' && swapN ? ` (${swapN})` : ''}</button>`).join('');
+}
+function showTab(k) {
+  if (!tabList().some(t => t[0] === k)) k = 'cal';
+  curTab = k;
+  ['cal', 'plan', 'swap', 'admin', 'more'].forEach(n => { document.getElementById('tab-' + n).hidden = n !== k; });
+  document.querySelector('.wrap').scrollTop = 0;
+  renderTabbar();
+}
+
+const fmtDay = key => cap(parseKey(key).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' }));
+
+// Mein Plan: só as minhas horas e turnos (admins também trabalham)
+function renderPlan() {
+  const box = document.getElementById('planBox');
+  if (!me) return;
+  const today = iso(new Date());
+  const mine = {};
+  logs.filter(l => l.pid === me.id).forEach(l => { mine[l.day] = { day: l.day, loc: l.loc, start: l.start, end: l.end }; });
+  shifts.forEach(s => s.people.forEach(p => {
+    if (p.pid === me.id && !mine[s.day]) mine[s.day] = { day: s.day, loc: s.loc, start: s.start, end: s.end };
+  }));
+  const all = Object.values(mine).sort((a, b) => a.day.localeCompare(b.day));
+  const row = e => `<div class="prow2" data-day="${e.day}" style="cursor:pointer"><span class="tag ${e.loc}">${e.loc}</span>
+    <span class="grow"><b>${esc(fmtDay(e.day))}</b></span><span class="time" style="color:var(--muted)">${e.start}–${e.end}</span></div>`;
+  const up = all.filter(e => e.day >= today);
+  const past = all.filter(e => e.day < today).reverse().slice(0, 10);
+  box.innerHTML = `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.6px;font-weight:600">Kommende Schichten</h3>` +
+    (up.length ? up.map(row).join('') : '<div class="empty">Keine kommenden Schichten. Trage im Kalender deine Zeiten ein.</div>') +
+    (past.length ? `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.6px;font-weight:600;margin-top:18px">Zuletzt</h3>` + past.map(row).join('') : '');
+}
+
+// Verwaltung (admin): vagas abertas, fim do dia e reuniões
+function renderAdmin() {
+  const box = document.getElementById('adminBox');
+  if (!me || !isAdmin()) { box.innerHTML = ''; return; }
+  const today = iso(new Date());
+  const openByDay = {};
+  shifts.forEach(s => {
+    const n = s.needed - s.people.length;
+    if (n > 0 && s.day >= today) openByDay[s.day] = (openByDay[s.day] || 0) + n;
+  });
+  const openDays = Object.keys(openByDay).sort();
+  const recent = [...Array(7)].map((_, i) => iso(addDays(new Date(), -i))).filter(k => dayInfo(k).some(e => !e.open));
+  const metUp = meetings.filter(m => m.day >= today).sort((a, b) => a.day.localeCompare(b.day));
+  const H = t => `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.6px;font-weight:600;margin-top:16px">${t}</h3>`;
+  box.innerHTML = `<p class="hint">Neue Schichten und Kellnerversammlung: im Kalender einen Tag antippen.</p>` +
+    H('Offene Plätze') +
+    (openDays.length ? openDays.map(k => `<div class="prow2" data-day="${k}" style="cursor:pointer"><span class="grow"><b>${esc(fmtDay(k))}</b></span><span class="tag" style="background:var(--muted)">${openByDay[k]} offen</span></div>`).join('') : '<div class="empty">Keine offenen Plätze.</div>') +
+    H('Kellnerversammlung') +
+    (metUp.length ? metUp.map(m => `<div class="prow2" data-day="${m.day}" style="cursor:pointer"><span class="grow"><b>${esc(fmtDay(m.day))}</b></span><span class="time" style="color:var(--muted)">${m.time} Uhr</span></div>`).join('') : '<div class="empty">Keine geplant.</div>') +
+    H('Tagesabschluss (letzte 7 Tage)') +
+    (recent.length ? recent.map(k => `<div class="prow2"><span class="grow"><b>${esc(fmtDay(k))}</b></span><button data-closing="${k}">Abschluss</button></div>`).join('') : '<div class="empty">Keine Arbeitstage in den letzten 7 Tagen.</div>');
+}
+
 function nav(dir) {
   if (dir === 'today') {
     cur = startOfMonth(new Date());
@@ -1022,6 +1120,7 @@ document.addEventListener('click', e => {
     document.querySelectorAll('#segLoc button').forEach(b => b.classList.toggle('on', b.dataset.loc === formLoc));
     return;
   }
+  if (t.dataset.tab) { showTab(t.dataset.tab); return; }
   if (t.dataset.closing) { openClosing(t.dataset.closing); return; }
   if (t.dataset.backday) { openDay(t.dataset.backday); return; }
   if (t.dataset.addcrow) { addClosingRow(); return; }
