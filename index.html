@@ -1486,7 +1486,7 @@ function nav(dir) {
     const c = card.cloneNode(true);
     c.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
     c.classList.add('flipclone');
-    c.style.cssText = `position:absolute;left:${card.offsetLeft}px;top:${card.offsetTop}px;width:${card.offsetWidth}px;height:${card.offsetHeight}px;margin:0;z-index:${z};pointer-events:none;transform-origin:${dir === 'next' ? 'right' : 'left'} center;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 14px 30px rgba(0,0,0,.35)`;
+    c.style.cssText = `position:absolute;left:${card.offsetLeft}px;top:${card.offsetTop}px;width:${card.offsetWidth}px;height:${card.offsetHeight}px;margin:0;z-index:${z};pointer-events:none;transform-origin:left center;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 14px 30px rgba(0,0,0,.35)`;
     host.appendChild(c);
     return c;
   };
@@ -1501,9 +1501,9 @@ function nav(dir) {
   if (!flip) return;
   const opt = { duration: 560, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' };
   if (dir === 'next') {
-    // a página velha vira-se para a direita e revela a nova
+    // a página velha vira-se para a esquerda (lombada à esquerda) e revela a nova
     oldPage.style.zIndex = 2;
-    oldPage.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(100deg)' }], opt).onfinish = () => oldPage.remove();
+    oldPage.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(-100deg)' }], opt).onfinish = () => oldPage.remove();
   } else {
     // a página nova vem da esquerda e assenta por cima da velha
     const newPage = mk(2);
@@ -1701,7 +1701,7 @@ document.addEventListener('input', e => {
   });
 })();
 
-// ----- Wischen im Kalender: nach rechts = nächster Monat, nach links = voriger Monat -----
+// ----- Wischen im Kalender: nach links = nächster Monat, nach rechts = voriger Monat -----
 (function () {
   const area = document.getElementById('tab-cal');
   if (!area) return;
@@ -1715,7 +1715,7 @@ document.addEventListener('input', e => {
     const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
     if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
     if (!document.getElementById('sheet').hidden) return;
-    nav(dx > 0 ? 'next' : 'prev');
+    nav(dx > 0 ? 'prev' : 'next');
   }, { passive: true });
 })();
 
