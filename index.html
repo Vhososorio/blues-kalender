@@ -884,7 +884,7 @@ function dayInfo(key) {
     const mine = out.some(e => e.pid === me.id);
     visible = out.filter(e => e.pid === me.id || (mine && e.guest));
     if (mine) roster.filter(r => r.day === key && r.pid !== me.id).forEach(r => visible.push({ ...r, sid: '' }));
-    openSlots.filter(o => o.day === key).forEach(o => {
+    if (!mine) openSlots.filter(o => o.day === key).forEach(o => {
       for (let i = 0; i < o.free; i++)
         visible.push({ name: 'Offen', loc: o.loc, start: o.start, end: o.end, oe: o.oe, pid: null, open: true, sid: o.sid });
     });
@@ -1066,6 +1066,14 @@ function dayHTML(key) {
     const hrs = [...Array(24).keys()].map(n => String(n).padStart(2, '0') + ':00');
     if (endSel !== '-' && endSel !== 'ende' && !hrs.includes(endSel)) hrs.push(endSel);
     const endOpts = `<option value="-" ${endSel === '-' ? 'selected' : ''}>– –</option><option value="ende" ${endSel === 'ende' ? 'selected' : ''}>bis Ende</option>` + hrs.map(t => `<option value="${t}" ${endSel === t ? 'selected' : ''}>${t}</option>`).join('');
+    const myShift = !my ? shifts.filter(x => x.day === key && x.people.some(p => p.pid === me.id))[0] : null;
+    if (myShift) {
+      h += `<div class="section"><h3>Du bist schon eingeteilt</h3><div class="stack">
+        <p class="hint" style="margin:0">Du hast an diesem Tag schon eine Schicht.</p>
+        <div class="pill me"><span class="tag ${myShift.loc}">${myShift.loc}</span><span class="pn"><b>${esc(capN(me.name))}</b>${shiftTitles[myShift.id] ? `<br><span style="font-weight:400;color:var(--muted);font-size:14px">${esc(shiftTitles[myShift.id])}</span>` : ''}</span><span class="time">${rng(myShift)}</span></div>
+        ${cancelReqs.includes(key) ? '<div class="waitbox">⏳ Absage gesendet – wartet auf die Bestätigung der Admins.</div>' : `<button class="danger" data-absage="${key}" data-sid="${myShift.id}">Absagen</button>`}
+      </div></div>`;
+    } else
     if (my && editMine !== key) {
       h += `<div class="section"><h3>Du bist schon eingeteilt</h3><div class="stack">
         <p class="hint" style="margin:0">Du hast an diesem Tag schon einen Termin.</p>
@@ -1602,10 +1610,11 @@ function renderPlan() {
 }
 
 // Schicht offen: turnos livres; tocar = assumir (sai de "offen" para todos)
+const busyOn = day => logs.some(l => l.day === day && l.pid === me.id) || shifts.some(x => x.day === day && x.people.some(p => p.pid === me.id));
 function openRowsHTML() {
   const today = iso(new Date());
   return LOCS.map(l => {
-    const g = openSlots.filter(o => o.loc === l && o.day >= today);
+    const g = openSlots.filter(o => o.loc === l && o.day >= today && (isAdmin() || !busyOn(o.day)));
     if (!g.length) return '';
     return `<div style="margin-bottom:14px">` + g.map(o => `<div class="prow2"><span class="tag ${o.loc}">${o.loc}</span>
     <span class="grow"><b>${esc(fmtDay(o.day))}</b>${shiftTitles[o.sid] ? `<br><span style="font-weight:700">${esc(shiftTitles[o.sid])}</span>` : ''}<br><span style="color:var(--muted)">${rng(o)}${o.free > 1 ? ' · ' + o.free + ' Plätze' : ''}</span></span>
