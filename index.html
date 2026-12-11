@@ -604,6 +604,19 @@ async function notify(pids, title, body, needsAck = false) {
 }
 
 // ----- ações -----
+async function saveMine(key) {
+  const s = document.getElementById('pStart').value;
+  const m = document.getElementById('hMsg');
+  if (!s) { m.textContent = 'Bitte die Beginn-Zeit eintragen.'; return; }
+  const { error } = await sb.from('work_logs').upsert(
+    { profile_id: me.id, day: key, location_id: formLoc, start_time: s, end_time: '04:00', open_end: true },
+    { onConflict: 'profile_id,day' });
+  if (error) { m.textContent = error.message; return; }
+  await loadAll();
+  toast('Termin gespeichert ✓');
+  openDay(key);
+}
+
 async function saveHours(key) {
   const s = document.getElementById('hStart').value;
   const e = document.getElementById('hEnd').value;
@@ -869,7 +882,7 @@ function dayHTML(key) {
   const av = myAvail[key];
   const admin = isAdmin();
   const tabs = [];
-  if (admin) tabs.push(['create', 'Erstellen']);
+  tabs.push(['create', 'Erstellen']);
   tabs.push(['who', 'Wer arbeitet']);
   if (admin && (parseKey(key).getDay() === 6 || meetings.some(m => m.day === key))) tabs.push(['meet', 'KV']);
   if (admin) tabs.push(['shifts', 'Schichten']);
@@ -944,9 +957,9 @@ function dayHTML(key) {
     h += list ? `<div class="section"><h3>Schichten an diesem Tag</h3>${list}</div>` : `<div class="section"><h3>Schichten an diesem Tag</h3><div class="empty">An diesem Tag gibt es noch keine Schichten.</div></div>`;
   }
 
-  // ----- Aba 2 (só admin): Erstellen -----
-  if (dayTab === 'create' && admin) {
-    h += `<div class="section"><h3>Neue Schicht — Personen pro Ort</h3><div class="stack">
+  // ----- (só admin, dentro de Schichten): Neue Schicht — Personen pro Ort -----
+  if (dayTab === 'shifts' && admin) {
+    h += `<div class="section" style="margin-top:26px;padding-top:18px;border-top:2px solid var(--line)"><h3>Neue Schicht — Personen pro Ort</h3><div class="stack">
       ${LOCS.map(l => `<div class="locbox ${l}">
         <div class="lochead">${l}</div>
         <label>Name (optional) — alle sehen ihn<input type="text" id="fTitle-${l}" maxlength="120" placeholder="${l === 'VFL' ? 'z. B. A-Jugend gegen FC Bocholt' : 'z. B. Name der Veranstaltung'}" autocomplete="off"></label>
@@ -957,6 +970,22 @@ function dayHTML(key) {
         <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="fNotifyAll" checked style="width:auto;height:auto"> Alle Mitarbeiter benachrichtigen</label>
         <button class="primary" data-create="${key}">Schicht erstellen</button>
       </div>
+    </div></div>`;
+  }
+
+  // ----- Aba Erstellen (todos): o meu próprio turno -----
+  if (dayTab === 'create') {
+    const my = logs.find(l => l.day === key && l.pid === me.id);
+    const loc = my ? my.loc : formLoc;
+    const wd = d.getDay(), def = (wd === 0 || wd === 6) ? '15:00' : '17:00';
+    h += `<div class="section"><h3>Mein Termin</h3><div class="stack">
+      <div class="pill"><span class="pn"><b>${esc(me.name)}</b></span><span class="time">${my ? rng(my) : ''}</span></div>
+      <div class="seg" id="segLoc"><button data-loc="BLUES" class="${loc === 'BLUES' ? 'on' : ''}">BLUES</button><button data-loc="VFL" class="${loc === 'VFL' ? 'on' : ''}">VFL</button></div>
+      <label>Beginn<input type="time" id="pStart" value="${my ? my.start : def}"></label>
+      <p class="hint" style="margin:0">Das Ende ist offen („bis Ende“).</p>
+      <p class="msg" id="hMsg"></p>
+      <button class="primary" data-savemine="${key}">${my ? 'Aktualisieren' : 'Speichern'}</button>
+      ${my ? `<button class="danger" data-dellog="${key}">Termin löschen</button>` : ''}
     </div></div>`;
   }
 
@@ -1543,6 +1572,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.cancelswap) { cancelSwap(t.dataset.cancelswap, t.dataset.key); return; }
   if (t.dataset.takeswap) { takeSwap(t.dataset.takeswap); return; }
   if (t.dataset.releaseswap) { releaseSwap(t.dataset.releaseswap); return; }
+  if (t.dataset.savemine) { saveMine(t.dataset.savemine); return; }
   if (t.dataset.save) { saveHours(t.dataset.save); return; }
   if (t.dataset.del) { deleteHours(t.dataset.del); return; }
   if (t.dataset.av) { setAvail(t.dataset.key, t.dataset.av); return; }
