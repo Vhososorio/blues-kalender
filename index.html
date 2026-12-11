@@ -1,9 +1,14 @@
 <!doctype html>
-<html lang="pt-PT">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f5f7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BLUES/VFL">
 <title>BLUES / VFL Kalender</title>
 <style>
 :root{
@@ -56,6 +61,7 @@ header .who{font-size:13px;color:var(--muted)}
 .dot.BLUES{background:var(--blues)}
 .dot.VFL{background:var(--vfl)}
 .dot.open{background:var(--muted)}
+.dot.meet{background:var(--accent)}
 
 .legend{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--muted);margin-top:12px}
 .legend span{display:flex;align-items:center;gap:6px}
@@ -82,6 +88,8 @@ header .who{font-size:13px;color:var(--muted)}
 .seg button.on{background:var(--card);box-shadow:var(--shadow);color:var(--ink)}
 .seg button.on[data-loc="BLUES"]{color:var(--blues)}
 .seg button.on[data-loc="VFL"]{color:var(--vfl)}
+.seg button.on[data-sloc="BLUES"]{color:var(--blues)}
+.seg button.on[data-sloc="VFL"]{color:var(--vfl)}
 
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .stack{display:flex;flex-direction:column;gap:10px}
@@ -98,20 +106,21 @@ header .who{font-size:13px;color:var(--muted)}
 <header>
   <h1>BLUES / VFL</h1>
   <span class="who" id="who"></span>
-  <button class="icon" id="bell" hidden aria-label="Notificações">🔔<span class="badge" id="badge" hidden></span></button>
-  <button id="logout" hidden>Sair</button>
+  <button class="icon" id="bell" hidden aria-label="Benachrichtigungen">🔔<span class="badge" id="badge" hidden></span></button>
+  <button id="logout" hidden>Abmelden</button>
 </header>
 
 <div class="wrap">
   <section id="login" class="card login">
-    <h2>Entrar</h2>
+    <h2>Anmelden</h2>
     <div class="stack">
-      <label>E-mail<input id="email" type="email" autocomplete="email"></label>
-      <label>Palavra-passe (mínimo 6 caracteres)<input id="password" type="password" autocomplete="current-password"></label>
-      <label id="nameRow" hidden>Nome<input id="name" autocomplete="name"></label>
-      <button class="primary" id="mainBtn">Entrar</button>
-      <button class="link" id="toggleMode">Ainda não tenho conta — criar conta</button>
-      <button class="link" id="forgot">Esqueci a palavra-passe</button>
+      <label id="nameRow">Name<input id="name" autocomplete="username"></label>
+      <label id="emailRow" hidden>E-Mail<input id="email" type="email" autocomplete="email"></label>
+      <label id="pwRow">Passwort (mindestens 6 Zeichen)<input id="password" type="password" autocomplete="current-password"></label>
+      <label id="pw2Row" hidden>Passwort wiederholen<input id="password2" type="password" autocomplete="new-password"></label>
+      <button class="primary" id="mainBtn">Anmelden</button>
+      <button class="link" id="toggleMode">Noch kein Konto — Konto erstellen</button>
+      <button class="link" id="forgot">Passwort vergessen</button>
     </div>
     <p class="msg" id="loginMsg"></p>
   </section>
@@ -119,11 +128,11 @@ header .who{font-size:13px;color:var(--muted)}
   <section id="app" hidden>
     <div class="card">
       <div class="calhead">
-        <h2 id="title"></h2>
+        <h2 id="title" data-yearpick="1" style="cursor:pointer"></h2>
         <div class="nav">
-          <button data-nav="prev" aria-label="Mês anterior">‹</button>
-          <button data-nav="today">Hoje</button>
-          <button data-nav="next" aria-label="Mês seguinte">›</button>
+          <button data-nav="prev" aria-label="Vorheriger Monat">‹</button>
+          <button data-nav="today">Heute</button>
+          <button data-nav="next" aria-label="Nächster Monat">›</button>
         </div>
       </div>
       <div class="wk" id="wk"></div>
@@ -131,10 +140,13 @@ header .who{font-size:13px;color:var(--muted)}
       <div class="legend">
         <span><i class="dot BLUES"></i>BLUES</span>
         <span><i class="dot VFL"></i>VFL</span>
-        <span><i class="dot open"></i>Vaga</span>
+        <span><i class="dot open"></i>Offen</span>
+        <span><i class="dot meet"></i>Versammlung</span>
       </div>
     </div>
-    <p class="empty" style="text-align:center">Toca num dia para ver quem trabalha e registar as tuas horas.</p>
+    <div id="swapBox" class="card" style="margin-top:14px" hidden></div>
+    <div id="pushBox" class="card" style="margin-top:14px" hidden></div>
+    <p class="empty" style="text-align:center">Tippe auf einen Tag, um zu sehen, wer arbeitet, und deine Zeiten einzutragen.</p>
   </section>
 </div>
 
@@ -145,19 +157,19 @@ header .who{font-size:13px;color:var(--muted)}
 <script src="config.js"></script>
 <script>
 const LOCS = ['BLUES', 'VFL'];
-const DAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
 window.addEventListener('error', e => {
   const m = document.getElementById('loginMsg');
-  if (m) m.textContent = 'Erro: ' + e.message;
+  if (m) m.textContent = 'Fehler: ' + e.message;
 });
 if (typeof supabase === 'undefined') {
-  document.getElementById('loginMsg').textContent = 'Não consegui carregar a biblioteca do Supabase. Verifica a ligação à internet e recarrega a página.';
+  document.getElementById('loginMsg').textContent = 'Die Supabase-Bibliothek konnte nicht geladen werden. Prüfe deine Internetverbindung und lade die Seite neu.';
 }
 const sb = (typeof supabase !== 'undefined' && window.SUPABASE_CONFIG)
   ? supabase.createClient(window.SUPABASE_CONFIG.url, window.SUPABASE_CONFIG.publishableKey)
   : null;
-if (!sb) throw new Error('Supabase não iniciou (ver mensagem acima).');
+if (!sb) throw new Error('Supabase konnte nicht gestartet werden (siehe Meldung oben).');
 
 let me = null;            // { id, name, role }
 let people = [];          // [{ id, name }]
@@ -165,6 +177,8 @@ let shifts = [];          // turnos criados pelo admin
 let logs = [];            // horas registadas: [{ pid, name, day, loc, start, end }]
 let myAvail = {};         // { 'YYYY-MM-DD': 'available'|'unavailable' }
 let notifs = [];
+let swaps = [];           // pedidos de troca abertos
+let meetings = [];        // Kellnerversammlung: [{ id, title, day, time }]
 let cur = startOfMonth(new Date());
 let selected = iso(new Date());
 let formLoc = 'BLUES';
@@ -194,71 +208,77 @@ function showLogin() {
   closeSheet();
 }
 
-function credentials() {
-  const email = document.getElementById('email').value.trim();
-  const password = document.getElementById('password').value;
-  if (!email || !password) { msg('Escreve o e-mail e a palavra-passe.'); return null; }
-  return { email, password };
+const val = id => document.getElementById(id).value;
+
+// Entrar: só nome e palavra-passe (a função do servidor procura o e-mail, sem o mostrar)
+async function signIn() {
+  const name = val('name').trim();
+  const password = val('password');
+  if (!name || !password) { msg('Gib Name und Passwort ein.'); return; }
+  msg('Anmeldung läuft ...');
+  const { data, error } = await sb.functions.invoke('login-by-name', { body: { name, password } });
+  if (error || !data || !data.access_token) { msg('Name oder Passwort falsch.'); return; }
+  const { error: e2 } = await sb.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
+  if (e2) { msg(e2.message); return; }
+  msg('');
 }
 
-async function signIn() {
-  const c = credentials();
-  if (!c) return;
-  msg('A entrar...');
-  const { error } = await sb.auth.signInWithPassword(c);
+// Criar conta: e-mail, nome, palavra-passe e confirmação
+async function signUp() {
+  const email = val('email').trim();
+  const name = val('name').trim();
+  const password = val('password');
+  const password2 = val('password2');
+  if (!email || !name || !password || !password2) { msg('Bitte alle Felder ausfüllen.'); return; }
+  if (password.length < 6) { msg('Das Passwort muss mindestens 6 Zeichen haben.'); return; }
+  if (password !== password2) { msg('Die beiden Passwörter stimmen nicht überein.'); return; }
+  msg('Konto wird erstellt ...');
+  const { error } = await sb.auth.signUp({ email, password, options: { data: { name } } });
   if (error) {
-    msg(error.message === 'Invalid login credentials'
-      ? 'E-mail ou palavra-passe errados. Se ainda não tens conta, carrega em "Ainda não tenho conta".'
+    msg(/profiles_name_unique|Database error/i.test(error.message)
+      ? 'Diesen Namen gibt es schon. Wähle einen anderen (z. B. mit Nachnamen).'
       : error.message);
     return;
   }
   msg('');
 }
 
-async function signUp() {
-  const c = credentials();
-  if (!c) return;
-  const name = document.getElementById('name').value.trim() || c.email.split('@')[0];
-  msg('A criar conta...');
-  const { error } = await sb.auth.signUp({ ...c, options: { data: { name } } });
-  if (error) { msg(error.message); return; }
-  msg('');
-}
-
+// Modos do ecrã: signin | signup | forgot | recovery
 function setMode(m) {
   mode = m;
-  document.getElementById('nameRow').hidden = m !== 'signup';
-  document.getElementById('mainBtn').textContent = m === 'signup' ? 'Criar conta' : 'Entrar';
-  document.getElementById('toggleMode').textContent = m === 'signup'
-    ? 'Já tenho conta — entrar'
-    : 'Ainda não tenho conta — criar conta';
+  const show = (id, on) => { document.getElementById(id).hidden = !on; };
+  show('nameRow', m === 'signin' || m === 'signup');
+  show('emailRow', m === 'signup' || m === 'forgot');
+  show('pwRow', m !== 'forgot');
+  show('pw2Row', m === 'signup' || m === 'recovery');
+  show('toggleMode', m !== 'recovery');
+  show('forgot', m === 'signin');
+  document.getElementById('mainBtn').textContent =
+    { signin: 'Anmelden', signup: 'Konto erstellen', forgot: 'Link senden', recovery: 'Neues Passwort speichern' }[m];
+  document.getElementById('toggleMode').textContent =
+    m === 'signin' ? 'Noch kein Konto — Konto erstellen' : m === 'signup' ? 'Schon ein Konto — anmelden' : 'Zurück zur Anmeldung';
   msg('');
 }
 
-function setRecoveryUI(on) {
-  document.getElementById('nameRow').hidden = true;
-  document.getElementById('toggleMode').hidden = on;
-  document.getElementById('forgot').hidden = on;
-  document.getElementById('mainBtn').textContent = on ? 'Guardar nova palavra-passe' : 'Entrar';
-  if (!on) setMode('signin');
-}
+function setRecoveryUI(on) { setMode(on ? 'recovery' : 'signin'); }
 
 async function sendReset() {
-  const email = document.getElementById('email').value.trim();
-  if (!email) { msg('Escreve primeiro o e-mail.'); return; }
-  msg('A enviar o link...');
+  const email = val('email').trim();
+  if (!email) { msg('Gib die E-Mail-Adresse ein, mit der du dich registriert hast.'); return; }
+  msg('Link wird gesendet ...');
   const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: 'https://vhososorio.github.io/blues-kalender/' });
   if (error) { msg(error.message); return; }
-  msg('Se o e-mail existir, vai receber um link para mudar a palavra-passe.');
+  msg('Wenn die E-Mail existiert, bekommst du einen Link zum Ändern des Passworts.');
 }
 
 async function saveNewPassword() {
-  const password = document.getElementById('password').value;
-  if (password.length < 6) { msg('A palavra-passe tem de ter pelo menos 6 caracteres.'); return; }
+  const password = val('password');
+  if (password.length < 6) { msg('Das Passwort muss mindestens 6 Zeichen haben.'); return; }
+  if (password !== val('password2')) { msg('Die beiden Passwörter stimmen nicht überein.'); return; }
   const { error } = await sb.auth.updateUser({ password });
   if (error) { msg(error.message); return; }
   recovering = false;
-  setRecoveryUI(false);
+  setMode('signin');
   const { data } = await sb.auth.getSession();
   if (data.session) start(data.session.user.id);
 }
@@ -266,18 +286,19 @@ async function saveNewPassword() {
 document.getElementById('mainBtn').onclick = () => {
   if (recovering) saveNewPassword();
   else if (mode === 'signup') signUp();
+  else if (mode === 'forgot') sendReset();
   else signIn();
 };
-document.getElementById('forgot').onclick = e => { e.preventDefault(); sendReset(); };
-document.getElementById('toggleMode').onclick = e => { e.preventDefault(); setMode(mode === 'signup' ? 'signin' : 'signup'); };
-document.getElementById('logout').onclick = () => sb.auth.signOut();
+document.getElementById('forgot').onclick = e => { e.preventDefault(); setMode('forgot'); };
+document.getElementById('toggleMode').onclick = e => { e.preventDefault(); setMode(mode === 'signin' ? 'signup' : 'signin'); };
+document.getElementById('logout').onclick = async () => { await removePushRow(); sb.auth.signOut(); };
 
 sb.auth.onAuthStateChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY') {
     recovering = true;
     showLogin();
     setRecoveryUI(true);
-    msg('Escreve a nova palavra-passe.');
+    msg('Gib das neue Passwort ein.');
     return;
   }
   if (session && !recovering) start(session.user.id);
@@ -289,7 +310,7 @@ async function start(userId) {
   if (started) return;
   started = true;
   const { data: prof, error } = await sb.from('profiles').select('id,name,role').eq('id', userId).single();
-  if (error || !prof) { msg('A conta ainda não tem perfil. Fala com o admin.'); await sb.auth.signOut(); return; }
+  if (error || !prof) { msg('Dein Konto hat noch kein Profil. Sprich mit dem Admin.'); await sb.auth.signOut(); return; }
   me = prof;
   document.getElementById('login').hidden = true;
   document.getElementById('app').hidden = false;
@@ -298,18 +319,21 @@ async function start(userId) {
   document.getElementById('who').textContent = me.name + (isAdmin() ? ' · admin' : '');
   document.getElementById('wk').innerHTML = DAYS.map(d => `<div>${d}</div>`).join('');
   await loadAll();
+  refreshPushBox();
 }
 
 async function loadAll() {
-  const [pp, sh, av, nt, wl] = await Promise.all([
+  const [pp, sh, av, nt, wl, sw, mt] = await Promise.all([
     sb.from('profiles').select('id,name').eq('active', true).order('name'),
     sb.from('shifts').select('id,location_id,day,start_time,end_time,needed,shift_assignments(profile_id,status,profiles(name))').eq('cancelled', false),
     sb.from('availability').select('day,status').eq('profile_id', me.id),
     sb.from('notifications').select('id,title,body,read_at,created_at').eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50),
-    sb.from('work_logs').select('profile_id,day,location_id,start_time,end_time,profiles(name)')
+    sb.from('work_logs').select('profile_id,day,location_id,start_time,end_time,profiles(name)'),
+    sb.from('swap_requests').select('id,requester_id,day,location_id,start_time,end_time,requester:profiles!requester_id(name)').eq('status', 'open').order('day'),
+    sb.from('meetings').select('id,title,day,start_time').order('day')
   ]);
-  const err = pp.error || sh.error || av.error || nt.error || wl.error;
-  if (err) { alert('Erro ao carregar: ' + err.message); return; }
+  const err = pp.error || sh.error || av.error || nt.error || wl.error || sw.error || mt.error;
+  if (err) { alert('Fehler beim Laden: ' + err.message); return; }
 
   people = pp.data || [];
   shifts = (sh.data || []).map(s => ({
@@ -333,7 +357,106 @@ async function loadAll() {
   }));
   myAvail = Object.fromEntries((av.data || []).map(r => [r.day, r.status]));
   notifs = nt.data || [];
+  swaps = mapSwaps(sw.data);
+  meetings = (mt.data || []).map(r => ({ id: r.id, title: r.title, day: r.day, time: r.start_time.slice(0, 5) }));
   render();
+}
+
+// ----- Kellnerversammlung (reunião de turnos) -----
+async function createMeeting(key) {
+  const time = document.getElementById('mTime').value;
+  if (!time) { alert('Bitte Uhrzeit eintragen.'); return; }
+  const { error } = await sb.from('meetings').insert({ day: key, start_time: time, created_by: me.id });
+  if (error) { alert(error.message); return; }
+  const dayTxt = parseKey(key).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  await notify(people.filter(p => p.id !== me.id).map(p => p.id), 'Neue Kellnerversammlung',
+    `${dayTxt} um ${time} Uhr. Einen Tag vorher bekommst du eine Erinnerung.`);
+  await loadAll();
+  openDay(key);
+}
+
+async function deleteMeeting(id, key) {
+  if (!confirm('Kellnerversammlung löschen?')) return;
+  const { error } = await sb.from('meetings').delete().eq('id', id);
+  if (error) { alert(error.message); return; }
+  await loadAll();
+  openDay(key);
+}
+
+function mapSwaps(rows) {
+  return (rows || []).map(r => ({
+    id: r.id,
+    rid: r.requester_id,
+    name: r.requester ? r.requester.name : '?',
+    day: r.day,
+    loc: r.location_id,
+    start: r.start_time.slice(0, 5),
+    end: r.end_time.slice(0, 5)
+  }));
+}
+
+// ----- troca de turnos -----
+function swapErr(error) {
+  const m = (error && error.message) || '';
+  if (/already_working/.test(m)) return 'Du arbeitest an diesem Tag schon.';
+  if (/not_open/.test(m)) return 'Diese Anfrage ist nicht mehr offen.';
+  if (/no_shift/.test(m)) return 'Du hast an diesem Tag keine Schicht.';
+  if (/own_request/.test(m)) return 'Das ist deine eigene Anfrage.';
+  if (/swap_one_open_per_day|duplicate/.test(m)) return 'Du hast für diesen Tag schon eine offene Anfrage.';
+  return m;
+}
+
+async function requestSwap(key) {
+  if (!confirm('Schichttausch anfragen? Alle Kollegen werden benachrichtigt.')) return;
+  const { error } = await sb.rpc('request_swap', { p_day: key });
+  if (error) { alert(swapErr(error)); return; }
+  await loadAll();
+  openDay(key);
+}
+
+async function cancelSwap(id, key) {
+  const { error } = await sb.rpc('cancel_swap', { p_id: id });
+  if (error) { alert(swapErr(error)); return; }
+  await loadAll();
+  if (key) openDay(key);
+}
+
+// Admin: a pessoa fica livre sem substituto (a equipa fica com menos uma pessoa)
+async function releaseSwap(id) {
+  const s = swaps.find(x => x.id === id);
+  const who = s ? s.name : 'Diese Person';
+  if (!confirm(`${who} ohne Ersatz freigeben? Niemand übernimmt, die Schicht hat eine Person weniger.`)) return;
+  const { error } = await sb.rpc('release_swap', { p_id: id });
+  if (error) { alert(/not_admin/.test(error.message) ? 'Nur Admins dürfen das.' : swapErr(error)); await loadAll(); return; }
+  await loadAll();
+  if (s) openDay(s.day);
+}
+
+async function takeSwap(id) {
+  const s = swaps.find(x => x.id === id);
+  const txt = s ? `${s.name}: ${s.loc} · ${parseKey(s.day).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' })} · ${s.start}–${s.end}` : '';
+  if (!confirm(`Diese Schicht übernehmen?\n${txt}`)) return;
+  const { error } = await sb.rpc('accept_swap', { p_id: id });
+  if (error) { alert(swapErr(error)); await loadAll(); return; }
+  await loadAll();
+  if (s) openDay(s.day);
+}
+
+function renderSwaps() {
+  const box = document.getElementById('swapBox');
+  if (!swaps.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = `<h3 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)">Offene Tauschanfragen</h3>` +
+    swaps.map(s => {
+      const mineReq = s.rid === me.id;
+      const d = parseKey(s.day).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' });
+      return `<div class="pill"><span class="tag ${s.loc}">${s.loc}</span>
+        <span class="pn">${mineReq ? 'Du' : esc(s.name)} · ${esc(d)}<br><span class="time">${s.start}–${s.end}</span></span>
+        ${mineReq
+          ? `<button class="danger" data-cancelswap="${s.id}">Zurückziehen</button>`
+          : `<button class="ghost" data-takeswap="${s.id}">Übernehmen</button>`}
+        ${isAdmin() ? `<button class="danger" data-releaseswap="${s.id}">Freigeben</button>` : ''}</div>`;
+    }).join('');
 }
 
 async function notify(pids, title, body) {
@@ -346,8 +469,8 @@ async function saveHours(key) {
   const s = document.getElementById('hStart').value;
   const e = document.getElementById('hEnd').value;
   const m = document.getElementById('hMsg');
-  if (!s || !e) { m.textContent = 'Escreve a hora de início e de fim.'; return; }
-  if (s === e) { m.textContent = 'Início e fim não podem ser iguais.'; return; }
+  if (!s || !e) { m.textContent = 'Bitte Anfangs- und Endzeit eintragen.'; return; }
+  if (s === e) { m.textContent = 'Anfang und Ende dürfen nicht gleich sein.'; return; }
   const { error } = await sb.from('work_logs').upsert(
     { profile_id: me.id, day: key, location_id: formLoc, start_time: s, end_time: e },
     { onConflict: 'profile_id,day' });
@@ -357,7 +480,7 @@ async function saveHours(key) {
 }
 
 async function deleteHours(key) {
-  if (!confirm('Remover as tuas horas deste dia?')) return;
+  if (!confirm('Deine Zeiten für diesen Tag löschen?')) return;
   const { error } = await sb.from('work_logs').delete().eq('profile_id', me.id).eq('day', key);
   if (error) { alert(error.message); return; }
   await loadAll();
@@ -377,10 +500,10 @@ async function setAvail(key, status) {
 
 async function cancelShift(id, key) {
   const s = shifts.find(x => x.id === id);
-  if (!s || !confirm('Cancelar este turno?')) return;
+  if (!s || !confirm('Diese Schicht absagen?')) return;
   const { error } = await sb.from('shifts').update({ cancelled: true }).eq('id', id);
   if (error) { alert(error.message); return; }
-  await notify(s.people.map(p => p.pid), 'Turno cancelado', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
+  await notify(s.people.map(p => p.pid), 'Schicht abgesagt', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
   await loadAll();
   openDay(key);
 }
@@ -389,7 +512,7 @@ async function unassign(sid, pid, key) {
   const s = shifts.find(x => x.id === sid);
   const { error } = await sb.from('shift_assignments').delete().eq('shift_id', sid).eq('profile_id', pid);
   if (error) { alert(error.message); return; }
-  if (s) await notify([pid], 'Retirado de turno', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
+  if (s) await notify([pid], 'Aus Schicht entfernt', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
   await loadAll();
   openDay(key);
 }
@@ -400,27 +523,76 @@ async function assignTo(sid, key) {
   const s = shifts.find(x => x.id === sid);
   const { error } = await sb.from('shift_assignments').upsert({ shift_id: sid, profile_id: pid, status: 'assigned' }, { onConflict: 'shift_id,profile_id' });
   if (error) { alert(error.message); return; }
-  if (s) await notify([pid], 'Novo turno', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
+  if (s) await notify([pid], 'Neue Schicht', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
   await loadAll();
   openDay(key);
 }
 
+// Criar turno: o admin escolhe BLUES ou VFL e define, para cada pessoa necessária,
+// o seu próprio horário (e, se quiser, já a pessoa). Cada linha vira um turno de 1 pessoa.
+let shiftLoc = null;
+
+function slotRowHTML(i, v) {
+  return `<div class="slot pill" style="display:block">
+    <div style="margin-bottom:8px"><b>Person ${i + 1}</b></div>
+    <div class="row2">
+      <label>Beginn<input type="time" class="sStart" value="${v.start}"></label>
+      <label>Ende<input type="time" class="sEnd" value="${v.end}"></label>
+    </div>
+    <label style="margin-top:8px">Mitarbeiter (optional)<select class="sPerson">
+      <option value="">— offen lassen —</option>
+      ${people.map(p => `<option value="${p.id}" ${v.pid === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+    </select></label></div>`;
+}
+
+// Uma linha de horário por pessoa necessária; ao mudar o número, as linhas acompanham
+function syncSlots() {
+  const box = document.getElementById('slotRows');
+  const field = document.getElementById('fNeeded');
+  if (!box || !field) return;
+  const n = Math.max(1, Math.min(30, parseInt(field.value, 10) || 1));
+  const old = [...box.querySelectorAll('.slot')].map(r => ({
+    start: r.querySelector('.sStart').value,
+    end: r.querySelector('.sEnd').value,
+    pid: r.querySelector('.sPerson').value
+  }));
+  const last = old[old.length - 1] || { start: '18:00', end: '04:00', pid: '' };
+  box.innerHTML = [...Array(n)].map((_, i) => slotRowHTML(i, old[i] || { start: last.start, end: last.end, pid: '' })).join('');
+}
+
 async function createShift(key) {
-  const loc = document.getElementById('fLoc').value;
-  const start = document.getElementById('fStart').value;
-  const end = document.getElementById('fEnd').value;
-  const needed = parseInt(document.getElementById('fNeeded').value, 10);
-  const pids = [...document.getElementById('fPeople').selectedOptions].map(o => o.value);
-  if (!start || !end || !(needed > 0)) { alert('Preenche horas e número de pessoas.'); return; }
-  const { data, error } = await sb.from('shifts')
-    .insert({ location_id: loc, day: key, start_time: start, end_time: end, needed, created_by: me.id })
-    .select('id').single();
-  if (error) { alert(error.message); return; }
-  if (pids.length) {
-    const { error: e2 } = await sb.from('shift_assignments').insert(pids.map(pid => ({ shift_id: data.id, profile_id: pid, status: 'assigned' })));
-    if (e2) { alert(e2.message); return; }
-    await notify(pids, 'Novo turno', `${loc} · ${key} ${start}–${end}`);
+  if (!shiftLoc) { alert('Bitte zuerst BLUES oder VFL wählen.'); return; }
+  const rows = [...document.querySelectorAll('#slotRows .slot')].map(r => ({
+    start: r.querySelector('.sStart').value,
+    end: r.querySelector('.sEnd').value,
+    pid: r.querySelector('.sPerson').value
+  }));
+  if (!rows.length || rows.some(r => !r.start || !r.end)) { alert('Bitte alle Zeiten ausfüllen.'); return; }
+  const chosen = rows.map(r => r.pid).filter(Boolean);
+  if (new Set(chosen).size !== chosen.length) { alert('Eine Person kann nur einmal eingeteilt werden.'); return; }
+
+  const loc = shiftLoc;
+  for (const r of rows) {
+    const { data, error } = await sb.from('shifts')
+      .insert({ location_id: loc, day: key, start_time: r.start, end_time: r.end, needed: 1, created_by: me.id })
+      .select('id').single();
+    if (error) { alert(error.message); await loadAll(); return; }
+    if (r.pid) {
+      const { error: e2 } = await sb.from('shift_assignments').insert({ shift_id: data.id, profile_id: r.pid, status: 'assigned' });
+      if (e2) { alert(e2.message); await loadAll(); return; }
+      await notify([r.pid], 'Neue Schicht', `${loc} · ${key} ${r.start}–${r.end}`);
+    }
   }
+
+  // Aviso a todos sobre as vagas ainda abertas (as pessoas já escolhidas receberam o seu aviso)
+  const open = rows.filter(r => !r.pid);
+  if (open.length && document.getElementById('fNotifyAll').checked) {
+    const others = people.filter(p => p.id !== me.id && !chosen.includes(p.id)).map(p => p.id);
+    const dayTxt = parseKey(key).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' });
+    const times = open.map(r => `${r.start}–${r.end}`).join(', ');
+    await notify(others, 'Wir brauchen Leute', `${loc} · ${dayTxt} · ${times} · ${open.length} Person(en) gesucht`);
+  }
+  shiftLoc = null;
   await loadAll();
   openDay(key);
 }
@@ -443,14 +615,16 @@ function dayInfo(key) {
         out.push({ name: p.name, loc: s.loc, start: s.start, end: s.end, pid: p.pid, open: false });
     });
     for (let i = s.people.length; i < s.needed; i++)
-      out.push({ name: 'Vaga', loc: s.loc, start: s.start, end: s.end, pid: null, open: true });
+      out.push({ name: 'Offen', loc: s.loc, start: s.start, end: s.end, pid: null, open: true });
   });
-  return out.sort((a, b) => a.start.localeCompare(b.start) || a.loc.localeCompare(b.loc));
+  // Só o admin vê toda a gente; cada trabalhador vê apenas as próprias horas
+  const visible = isAdmin() ? out : out.filter(e => e.pid === me.id);
+  return visible.sort((a, b) => a.start.localeCompare(b.start) || a.loc.localeCompare(b.loc));
 }
 
 function render() {
   const today = iso(new Date());
-  document.getElementById('title').textContent = cur.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+  document.getElementById('title').textContent = cur.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) + ' ▾';
   const start = mondayOf(cur);
   let cells = '';
   for (let i = 0; i < 42; i++) {
@@ -462,7 +636,7 @@ function render() {
     const cls = ['d', d.getMonth() !== cur.getMonth() ? 'out' : '', key === selected ? 'sel' : ''].join(' ');
     cells += `<div class="${cls}" data-day="${key}">
       <span class="n ${key === today ? 'today' : ''}">${d.getDate()}</span>
-      <div class="dots">${locs.map(l => `<i class="dot ${l}"></i>`).join('')}${hasOpen ? '<i class="dot open"></i>' : ''}</div>
+      <div class="dots">${locs.map(l => `<i class="dot ${l}"></i>`).join('')}${hasOpen ? '<i class="dot open"></i>' : ''}${meetings.some(m => m.day === key) ? '<i class="dot meet"></i>' : ''}</div>
     </div>`;
   }
   document.getElementById('grid').innerHTML = cells;
@@ -470,6 +644,7 @@ function render() {
   const badge = document.getElementById('badge');
   badge.hidden = unread === 0;
   badge.textContent = unread;
+  renderSwaps();
 }
 
 function dayHTML(key) {
@@ -478,63 +653,81 @@ function dayHTML(key) {
   const mine = logs.find(l => l.day === key && l.pid === me.id);
   const av = myAvail[key];
   let h = `<div class="grab"></div>
-    <h2 class="sh-title">${esc(cap(d.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })))}</h2>
-    <div class="sub">${list.length ? list.length + ' pessoa(s) registada(s) ou em turno' : 'Ainda ninguém registado'}</div>`;
+    <h2 class="sh-title">${esc(cap(d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })))}</h2>
+    <div class="sub">${isAdmin()
+      ? (list.length ? list.length + ' Person(en) eingetragen oder eingeteilt' : 'Noch niemand eingetragen')
+      : (list.length ? 'Du hast an diesem Tag Zeiten eingetragen' : 'Du hast an diesem Tag noch keine Zeiten eingetragen')}</div>`;
 
-  h += `<div class="section"><h3>Quem trabalha</h3>`;
+  meetings.filter(m => m.day === key).forEach(m => {
+    h += `<div class="pill" style="margin-top:12px"><span class="tag" style="background:var(--accent)">Meeting</span>
+      <span class="pn">${esc(m.title)}</span><span class="time">${m.time} Uhr</span>
+      ${isAdmin() ? `<button class="danger" data-delmeeting="${m.id}" data-key="${key}">Löschen</button>` : ''}</div>`;
+  });
+
+  h += `<div class="section"><h3>${isAdmin() ? 'Wer arbeitet' : 'Mein Tag'}</h3>`;
   h += list.length
     ? list.map(e => `<div class="pill ${e.pid === me.id ? 'me' : ''}">
         <span class="tag ${e.loc}">${e.loc}</span>
         <span class="pn ${e.open ? 'open' : ''}">${esc(e.name)}</span>
         <span class="time">${e.start}–${e.end}</span></div>`).join('')
-    : '<div class="empty">Ninguém registado neste dia.</div>';
+    : `<div class="empty">${isAdmin() ? 'An diesem Tag ist niemand eingetragen.' : 'Keine Zeiten eingetragen.'}</div>`;
   h += `</div>`;
 
-  h += `<div class="section"><h3>As minhas horas</h3>
+  h += `<div class="section"><h3>Meine Zeiten</h3>
     <div class="stack">
       <div class="seg" id="segLoc">${LOCS.map(l => `<button data-loc="${l}" class="${formLoc === l ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="row2">
-        <label>Início<input type="time" id="hStart" value="${mine ? mine.start : '18:00'}"></label>
-        <label>Fim<input type="time" id="hEnd" value="${mine ? mine.end : '02:00'}"></label>
+        <label>Beginn<input type="time" id="hStart" value="${mine ? mine.start : '18:00'}"></label>
+        <label>Ende<input type="time" id="hEnd" value="${mine ? mine.end : '04:00'}"></label>
       </div>
-      <button class="primary" data-save="${key}">${mine ? 'Atualizar horas' : 'Guardar horas'}</button>
-      ${mine ? `<button class="danger" data-del="${key}">Remover as minhas horas</button>` : ''}
+      <button class="primary" data-save="${key}">${mine ? 'Zeiten aktualisieren' : 'Zeiten speichern'}</button>
+      ${mine ? `<button class="danger" data-del="${key}">Meine Zeiten löschen</button>` : ''}
       <p class="msg" id="hMsg"></p>
     </div></div>`;
 
-  h += `<div class="section"><h3>A minha disponibilidade</h3>
+  if (list.some(e => e.pid === me.id)) {
+    const openSwap = swaps.find(s => s.rid === me.id && s.day === key);
+    h += `<div class="section"><h3>Schicht tauschen</h3>` + (openSwap
+      ? `<div class="pill"><span class="pn">Tausch angefragt — warte auf eine Antwort.</span>
+           <button class="danger" data-cancelswap="${openSwap.id}" data-key="${key}">Zurückziehen</button></div>`
+      : `<button data-reqswap="${key}" style="width:100%">Schicht tauschen</button>`) + `</div>`;
+  }
+
+  h += `<div class="section"><h3>Meine Verfügbarkeit</h3>
     <div class="row2">
-      <button class="${av === 'available' ? 'okOn' : ''}" data-av="available" data-key="${key}">Posso</button>
-      <button class="${av === 'unavailable' ? 'noOn' : ''}" data-av="unavailable" data-key="${key}">Não posso</button>
+      <button class="${av === 'available' ? 'okOn' : ''}" data-av="available" data-key="${key}">Kann</button>
+      <button class="${av === 'unavailable' ? 'noOn' : ''}" data-av="unavailable" data-key="${key}">Kann nicht</button>
     </div></div>`;
 
   if (isAdmin()) {
     const dayShifts = shifts.filter(s => s.day === key);
-    h += `<div class="section"><h3>Admin · turnos</h3>`;
+    h += `<div class="section"><button class="primary" data-closing="${key}">Tagesabschluss</button></div>`;
+    h += `<div class="section"><h3>Admin · Schichten</h3>`;
     dayShifts.forEach(s => {
       const notIn = people.filter(p => !s.people.some(x => x.pid === p.id));
       h += `<div class="pill" style="display:block">
         <div class="shrow"><span class="tag ${s.loc}">${s.loc}</span><b>${s.start}–${s.end}</b>
           <span class="time">${s.people.length}/${s.needed}</span>
-          <button class="danger" data-cancel="${s.id}" data-key="${key}">Cancelar turno</button></div>
+          <button class="danger" data-cancel="${s.id}" data-key="${key}">Schicht absagen</button></div>
         ${s.people.map(p => `<div class="prow"><span>${esc(p.name)}</span>
-          <button class="danger" data-unassign="${s.id}" data-pid="${p.pid}" data-key="${key}">Remover</button></div>`).join('')}
+          <button class="danger" data-unassign="${s.id}" data-pid="${p.pid}" data-key="${key}">Entfernen</button></div>`).join('')}
         ${notIn.length ? `<div class="prow"><select id="as-${s.id}">${notIn.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
-          <button class="ghost" data-assign="${s.id}" data-key="${key}">Adicionar</button></div>` : ''}
+          <button class="ghost" data-assign="${s.id}" data-key="${key}">Hinzufügen</button></div>` : ''}
       </div>`;
     });
     h += `<div class="stack" style="margin-top:12px">
-      <div class="row2">
-        <label>Local<select id="fLoc">${LOCS.map(l => `<option>${l}</option>`).join('')}</select></label>
-        <label>Pessoas necessárias<input type="number" id="fNeeded" min="1" value="2"></label>
-      </div>
-      <div class="row2">
-        <label>Início<input type="time" id="fStart" value="18:00"></label>
-        <label>Fim<input type="time" id="fEnd" value="02:00"></label>
-      </div>
-      <label>Pessoas (Ctrl/Cmd para várias)<select id="fPeople" multiple size="5">${people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
-      <button class="primary" data-create="${key}">Criar turno</button>
+      <div style="font-size:13px;color:var(--muted)">Neue Schicht — zuerst den Ort wählen:</div>
+      <div class="seg" id="segShiftLoc">${LOCS.map(l => `<button data-sloc="${l}">${l}</button>`).join('')}</div>
+      <label>Benötigte Personen<input type="number" id="fNeeded" min="1" max="30" value="2"></label>
+      <div id="slotRows" class="stack"></div>
+      <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="fNotifyAll" checked style="width:auto"> Alle Mitarbeiter benachrichtigen</label>
+      <button class="primary" data-create="${key}">Schicht erstellen</button>
     </div></div>`;
+    h += `<div class="section"><h3>Admin · Kellnerversammlung</h3>
+      <div class="row2">
+        <label>Uhrzeit<input type="time" id="mTime" value="16:00"></label>
+        <div style="align-self:end"><button class="primary" data-createmeeting="${key}">Versammlung anlegen</button></div>
+      </div></div>`;
   }
   return h;
 }
@@ -551,18 +744,253 @@ function closeSheet() {
 function openDay(key) {
   selected = key;
   formLoc = (logs.find(l => l.day === key && l.pid === me.id) || {}).loc || formLoc;
+  shiftLoc = null;
   render();
   openSheet(dayHTML(key));
+  syncSlots();
 }
 function openNotifs() {
   const list = notifs.length
     ? notifs.map(n => `<div class="pill" style="display:block">
         <b>${esc(n.title)}</b>${n.read_at ? '' : ' <span style="color:var(--accent)">●</span>'}
         <div class="time">${esc(n.body || '')}</div>
-        <div class="time">${new Date(n.created_at).toLocaleString('pt-PT')}</div></div>`).join('')
-    : '<div class="empty">Sem notificações.</div>';
-  openSheet(`<div class="grab"></div><h2 class="sh-title">Notificações</h2><div class="section">${list}</div>
-    <button class="primary" style="margin-top:14px" data-markread="1">Marcar todas como lidas</button>`);
+        <div class="time">${new Date(n.created_at).toLocaleString('de-DE')}</div></div>`).join('')
+    : '<div class="empty">Keine Benachrichtigungen.</div>';
+  openSheet(`<div class="grab"></div><h2 class="sh-title">Benachrichtigungen</h2><div class="section">${list}</div>
+    <button class="primary" style="margin-top:14px" data-markread="1">Alle als gelesen markieren</button>`);
+}
+
+// Escolher mês/ano: toca no título do calendário
+let pickYear = new Date().getFullYear();
+function openYear(y) {
+  if (typeof y === 'number') pickYear = y;
+  else pickYear = cur.getFullYear();
+  const now = new Date();
+  const months = [...Array(12)].map((_, m) => {
+    const name = cap(new Date(pickYear, m, 1).toLocaleDateString('de-DE', { month: 'long' }));
+    const isNow = pickYear === now.getFullYear() && m === now.getMonth();
+    const isCur = pickYear === cur.getFullYear() && m === cur.getMonth();
+    return `<button data-month="${m}" class="${isCur ? 'okOn' : ''}" style="${isNow && !isCur ? 'color:var(--accent);font-weight:700' : ''}">${name}</button>`;
+  }).join('');
+  openSheet(`<div class="grab"></div>
+    <div class="calhead" style="margin-top:0">
+      <button data-yearnav="-1" aria-label="Vorheriges Jahr">‹</button>
+      <h2 class="sh-title" style="text-align:center;flex:1">${pickYear}</h2>
+      <button data-yearnav="1" aria-label="Nächstes Jahr">›</button>
+    </div>
+    <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:8px">${months}</div>`);
+}
+
+async function refreshNotifs() {
+  if (!me) return;
+  const { data } = await sb.from('notifications')
+    .select('id,title,body,read_at,created_at')
+    .eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50);
+  const { data: sw } = await sb.from('swap_requests')
+    .select('id,requester_id,day,location_id,start_time,end_time,requester:profiles!requester_id(name)')
+    .eq('status', 'open').order('day');
+  if (sw) swaps = mapSwaps(sw);
+  if (data) { notifs = data; }
+  render();
+}
+setInterval(() => { if (!document.hidden) refreshNotifs(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshNotifs(); });
+
+// ----- Tagesabschluss (fim do dia): horas reais e valor a pagar — só para admins -----
+const DEFAULT_RATE = 14; // € por hora (por defeito; pode ser mudado por pessoa)
+const EUR = n => n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+const HRS = n => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// Horas entre início e fim; se o fim for menor ou igual ao início, conta como dia seguinte
+function calcHours(s, e) {
+  if (!s || !e) return 0;
+  const [sh, sm] = s.split(':').map(Number);
+  const [eh, em] = e.split(':').map(Number);
+  const a = sh * 60 + sm;
+  let b = eh * 60 + em;
+  if (b <= a) b += 24 * 60;
+  return (b - a) / 60;
+}
+
+function closingRowHTML(r) {
+  return `<div class="crow pill" style="display:block" data-pid="${r.pid}" data-rloc="${r.loc}">
+    <div class="shrow"><span class="tag ${r.loc}">${r.loc}</span><b>${esc(r.name)}</b>
+      <button class="danger" data-delcrow="1" style="margin-left:auto">Entfernen</button></div>
+    <div class="row2" style="margin-top:8px">
+      <label>Beginn<input type="time" class="cStart" value="${r.start}"></label>
+      <label>Ende<input type="time" class="cEnd" value="${r.end}"></label>
+    </div>
+    <div class="row2" style="margin-top:8px">
+      <label>Stundenlohn (€)<input type="number" class="cRate" min="0" step="0.5" value="${r.rate}"></label>
+      <label>Ergebnis<div class="cOut" style="padding:11px 0;font-weight:600;color:var(--ink)"></div></label>
+    </div></div>`;
+}
+
+function recalcClosing() {
+  let th = 0, tp = 0;
+  document.querySelectorAll('#closingRows .crow').forEach(r => {
+    const h = calcHours(r.querySelector('.cStart').value, r.querySelector('.cEnd').value);
+    const rate = parseFloat(r.querySelector('.cRate').value) || 0;
+    th += h;
+    tp += h * rate;
+    r.querySelector('.cOut').textContent = `${HRS(h)} Std. · ${EUR(h * rate)}`;
+  });
+  const tot = document.getElementById('cTotal');
+  if (tot) tot.textContent = `Gesamt: ${HRS(th)} Std. · ${EUR(tp)}`;
+}
+
+async function openClosing(key) {
+  const { data, error } = await sb.from('final_hours')
+    .select('profile_id,location_id,start_time,end_time,hourly_rate').eq('day', key);
+  if (error) { alert(error.message); return; }
+  const rows = (data && data.length)
+    ? data.map(r => ({
+        pid: r.profile_id,
+        name: (people.find(p => p.id === r.profile_id) || {}).name || '?',
+        loc: r.location_id,
+        start: r.start_time.slice(0, 5),
+        end: r.end_time.slice(0, 5),
+        rate: Number(r.hourly_rate)
+      }))
+    // ainda sem abrir o fim do dia: sugere quem estava escalado ou registou horas
+    : dayInfo(key).filter(e => !e.open && e.pid).map(e => ({
+        pid: e.pid, name: e.name, loc: e.loc, start: e.start, end: e.end, rate: DEFAULT_RATE
+      }));
+  const title = cap(parseKey(key).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }));
+  openSheet(`<div class="grab"></div>
+    <button class="ghost" data-backday="${key}" style="padding:0 0 8px">‹ Zurück zum Tag</button>
+    <h2 class="sh-title">Tagesabschluss</h2>
+    <div class="sub">${esc(title)} — echte Zeiten eintragen, die Stunden und der Betrag werden automatisch berechnet.</div>
+    <div id="closingRows" class="stack">${rows.map(closingRowHTML).join('')}</div>
+    <div class="section"><h3>Person hinzufügen</h3>
+      <div class="row2">
+        <select id="cAddPerson">${people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
+        <select id="cAddLoc">${LOCS.map(l => `<option>${l}</option>`).join('')}</select>
+      </div>
+      <button style="width:100%;margin-top:8px" data-addcrow="1">Hinzufügen</button>
+    </div>
+    <div id="cTotal" style="font-weight:700;font-size:17px;margin:18px 0 10px"></div>
+    <button class="primary" data-saveclosing="${key}">Abschluss speichern</button>
+    <p class="msg" id="cMsg"></p>`);
+  recalcClosing();
+}
+
+function addClosingRow() {
+  const pid = document.getElementById('cAddPerson').value;
+  if (!pid) return;
+  if (document.querySelector(`#closingRows .crow[data-pid="${pid}"]`)) { alert('Diese Person steht schon in der Liste.'); return; }
+  const rowsNow = document.querySelectorAll('#closingRows .crow');
+  const last = rowsNow[rowsNow.length - 1];
+  const start = last ? last.querySelector('.cStart').value : '18:00';
+  const end = last ? last.querySelector('.cEnd').value : '04:00';
+  const name = (people.find(p => p.id === pid) || {}).name || '?';
+  document.getElementById('closingRows').insertAdjacentHTML('beforeend',
+    closingRowHTML({ pid, name, loc: document.getElementById('cAddLoc').value, start, end, rate: DEFAULT_RATE }));
+  recalcClosing();
+}
+
+async function saveClosing(key) {
+  const m = document.getElementById('cMsg');
+  m.style.color = 'var(--danger)';
+  const rows = [...document.querySelectorAll('#closingRows .crow')].map(r => ({
+    profile_id: r.dataset.pid,
+    day: key,
+    location_id: r.dataset.rloc,
+    start_time: r.querySelector('.cStart').value,
+    end_time: r.querySelector('.cEnd').value,
+    hourly_rate: parseFloat(r.querySelector('.cRate').value),
+    created_by: me.id
+  }));
+  if (rows.some(r => !r.start_time || !r.end_time || isNaN(r.hourly_rate) || r.hourly_rate < 0)) {
+    m.textContent = 'Bitte bei allen Zeiten und Stundenlohn ausfüllen.'; return;
+  }
+  // tira do dia quem foi removido da lista
+  let del = sb.from('final_hours').delete().eq('day', key);
+  if (rows.length) del = del.not('profile_id', 'in', `(${rows.map(r => r.profile_id).join(',')})`);
+  const { error: e1 } = await del;
+  if (e1) { m.textContent = e1.message; return; }
+  if (rows.length) {
+    const { error: e2 } = await sb.from('final_hours').upsert(rows, { onConflict: 'profile_id,day' });
+    if (e2) { m.textContent = e2.message; return; }
+  }
+  m.style.color = 'var(--ok)';
+  m.textContent = 'Gespeichert ✓';
+}
+
+// ----- Push-Benachrichtigungen (aviso no telemóvel, mesmo com a app fechada) -----
+function urlB64ToUint8Array(b64) {
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+
+async function savePushRow(sub) {
+  const j = sub.toJSON();
+  const { error } = await sb.from('push_subscriptions').upsert(
+    { profile_id: me.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth },
+    { onConflict: 'endpoint' });
+  return error;
+}
+
+// Ao sair da conta, este aparelho deixa de receber os avisos dessa pessoa
+async function removePushRow() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && await reg.pushManager.getSubscription();
+    if (sub) await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+  } catch (_) { /* sem push neste aparelho */ }
+}
+
+async function enablePush() {
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { alert('Benachrichtigungen wurden nicht erlaubt.'); refreshPushBox(); return; }
+    const reg = await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlB64ToUint8Array(window.SUPABASE_CONFIG.vapidPublicKey)
+      });
+    }
+    const err = await savePushRow(sub);
+    if (err) { alert('Speichern fehlgeschlagen: ' + err.message); return; }
+    alert('Fertig! Du bekommst jetzt Benachrichtigungen auf diesem Gerät.');
+  } catch (e) {
+    alert('Benachrichtigungen konnten nicht aktiviert werden: ' + e.message);
+  }
+  refreshPushBox();
+}
+
+async function refreshPushBox() {
+  const box = document.getElementById('pushBox');
+  const title = '<h3 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)">Handy-Benachrichtigungen</h3>';
+  const show = html => { box.innerHTML = title + html; box.hidden = false; };
+  if (!me || location.protocol !== 'https:') { box.hidden = true; return; }
+  if (isIOS && !isStandalone) {
+    show('<div class="empty">iPhone: Tippe unten auf das Teilen-Symbol und wähle „Zum Home-Bildschirm“. Öffne die App danach vom Home-Bildschirm und aktiviere hier die Benachrichtigungen.</div>');
+    return;
+  }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { box.hidden = true; return; }
+  if (Notification.permission === 'denied') {
+    show('<div class="empty">Benachrichtigungen sind blockiert. Erlaube sie in den Einstellungen deines Geräts oder Browsers.</div>');
+    return;
+  }
+  let sub = null;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    sub = reg && Notification.permission === 'granted' ? await reg.pushManager.getSubscription() : null;
+  } catch (_) { /* ignora */ }
+  if (sub) {
+    await savePushRow(sub); // garante que este aparelho está ligado à conta atual
+    show('<div class="empty">🔔 Handy-Benachrichtigungen sind auf diesem Gerät aktiv.</div>');
+    return;
+  }
+  show(`<div class="empty" style="margin-bottom:10px">Bekomme Erinnerungen und Tauschanfragen direkt aufs Handy, auch wenn die App geschlossen ist.</div>
+    <button class="primary" data-enablepush="1">Benachrichtigungen aktivieren</button>`);
 }
 
 function nav(dir) {
@@ -577,15 +1005,40 @@ function nav(dir) {
 
 // ----- eventos -----
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, [data-day]');
+  const t = e.target.closest('button, [data-day], [data-yearpick]');
   if (!t) return;
   if (t.id === 'bell') { openNotifs(); return; }
+  if (t.dataset.yearpick) { openYear(); return; }
+  if (t.dataset.yearnav) { openYear(pickYear + Number(t.dataset.yearnav)); return; }
+  if (t.dataset.month) {
+    cur = new Date(pickYear, Number(t.dataset.month), 1);
+    closeSheet();
+    render();
+    return;
+  }
   if (t.dataset.nav) { nav(t.dataset.nav); return; }
   if (t.dataset.loc) {
     formLoc = t.dataset.loc;
     document.querySelectorAll('#segLoc button').forEach(b => b.classList.toggle('on', b.dataset.loc === formLoc));
     return;
   }
+  if (t.dataset.closing) { openClosing(t.dataset.closing); return; }
+  if (t.dataset.backday) { openDay(t.dataset.backday); return; }
+  if (t.dataset.addcrow) { addClosingRow(); return; }
+  if (t.dataset.delcrow) { t.closest('.crow').remove(); recalcClosing(); return; }
+  if (t.dataset.saveclosing) { saveClosing(t.dataset.saveclosing); return; }
+  if (t.dataset.sloc) {
+    shiftLoc = t.dataset.sloc;
+    document.querySelectorAll('#segShiftLoc button').forEach(b => b.classList.toggle('on', b.dataset.sloc === shiftLoc));
+    return;
+  }
+  if (t.dataset.enablepush) { enablePush(); return; }
+  if (t.dataset.createmeeting) { createMeeting(t.dataset.createmeeting); return; }
+  if (t.dataset.delmeeting) { deleteMeeting(t.dataset.delmeeting, t.dataset.key); return; }
+  if (t.dataset.reqswap) { requestSwap(t.dataset.reqswap); return; }
+  if (t.dataset.cancelswap) { cancelSwap(t.dataset.cancelswap, t.dataset.key); return; }
+  if (t.dataset.takeswap) { takeSwap(t.dataset.takeswap); return; }
+  if (t.dataset.releaseswap) { releaseSwap(t.dataset.releaseswap); return; }
   if (t.dataset.save) { saveHours(t.dataset.save); return; }
   if (t.dataset.del) { deleteHours(t.dataset.del); return; }
   if (t.dataset.av) { setAvail(t.dataset.key, t.dataset.av); return; }
@@ -598,6 +1051,11 @@ document.addEventListener('click', e => {
 });
 
 document.getElementById('backdrop').onclick = closeSheet;
+// Mudar o número de pessoas muda o número de linhas de horário
+document.addEventListener('input', e => {
+  if (e.target.id === 'fNeeded') syncSlots();
+  else if (e.target.closest && e.target.closest('#closingRows')) recalcClosing();
+});
 </script>
 </body>
 </html>
