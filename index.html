@@ -523,7 +523,7 @@ async function requestSwap(key) {
   const { error } = await sb.rpc('request_swap', { p_day: key });
   if (error) { alert(swapErr(error)); return; }
   await loadAll();
-  openDay(key);
+  if (!document.getElementById('sheet').hidden) openDay(key); else toast('Tausch angefragt ✓ Alle Kollegen wurden benachrichtigt');
 }
 
 async function cancelSwap(id, key) {
@@ -564,10 +564,11 @@ function renderSwaps() {
       const d = parseKey(s.day).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' });
       return `<div class="pill"><span class="tag ${s.loc}">${s.loc}</span>
         <span class="pn">${mineReq ? 'Du' : esc(s.name)} · ${esc(d)}<br><span class="time">${s.start}–${s.end}</span></span>
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:stretch">
         ${mineReq
-          ? `<button class="danger" data-cancelswap="${s.id}">Zurückziehen</button>`
-          : `<button class="ghost" data-takeswap="${s.id}">Übernehmen</button>`}
-        ${isAdmin() ? `<button class="danger" data-releaseswap="${s.id}">Freigeben</button>` : ''}</div>`;
+          ? `<button class="danger" style="width:auto;padding:8px 12px;white-space:nowrap" data-cancelswap="${s.id}">Zurückziehen</button>`
+          : `<button class="ghost" style="width:auto;padding:8px 12px;white-space:nowrap" data-takeswap="${s.id}">Übernehmen</button>`}
+        ${isAdmin() ? `<button class="danger" style="width:auto;padding:8px 12px;white-space:nowrap" data-releaseswap="${s.id}">Freigeben</button>` : ''}</div></div>`;
     }).join('');
 }
 
@@ -615,9 +616,9 @@ async function cancelShift(id, key) {
   if (!s || !confirm('Diese Schicht absagen?')) return;
   const { error } = await sb.from('shifts').update({ cancelled: true }).eq('id', id);
   if (error) { alert(error.message); return; }
-  await notify(s.people.map(p => p.pid), 'Deine Schicht fällt aus', `${s.loc} · ${s.day} ${s.start}–${s.end} · Bitte bestätigen.`, true);
+  await notify(s.people.map(p => p.pid).filter(id => id !== me.id), 'Deine Schicht fällt aus', `${s.loc} · ${s.day} ${s.start}–${s.end} · Bitte bestätigen.`, true);
   await loadAll();
-  openDay(key);
+  if (!document.getElementById('sheet').hidden) openDay(key); else toast('Schicht abgesagt ✓');
 }
 
 async function unassign(sid, pid, key) {
@@ -1320,13 +1321,16 @@ function renderPlan() {
     if (p.pid === me.id && !mine[s.day]) mine[s.day] = { day: s.day, loc: s.loc, start: s.start, end: s.end, sid: s.id };
   }));
   const all = Object.values(mine).sort((a, b) => a.day.localeCompare(b.day));
-  const row = e => `<div class="prow2" data-day="${e.day}" style="cursor:pointer"><span class="tag ${e.loc}">${e.loc}</span>
-    <span class="grow"><b>${esc(fmtDay(e.day))}</b>${shiftTitles[e.sid] ? `<br><span style="color:var(--muted)">${esc(shiftTitles[e.sid])}</span>` : ''}</span><span class="time" style="color:var(--muted)">${e.start}–${e.end}</span></div>`;
+  const row = (e, upcoming) => `<div class="prow2" data-day="${e.day}" style="cursor:pointer;flex-wrap:wrap"><span class="tag ${e.loc}">${e.loc}</span>
+    <span class="grow"><b>${esc(fmtDay(e.day))}</b>${shiftTitles[e.sid] ? `<br><span style="color:var(--muted)">${esc(shiftTitles[e.sid])}</span>` : ''}</span><span class="time" style="color:var(--muted)">${e.start}–${e.end}</span>
+    ${upcoming ? `<div style="flex-basis:100%;display:flex;gap:8px;justify-content:flex-end">
+      <button class="ghost" style="width:auto;padding:8px 14px" data-reqswap="${e.day}">Tauschen</button>
+      ${isAdmin() && e.sid ? `<button class="danger" style="width:auto;padding:8px 14px" data-cancel="${e.sid}" data-key="${e.day}">Schicht absagen</button>` : ''}</div>` : ''}</div>`;
   const up = all.filter(e => e.day >= today);
   const past = all.filter(e => e.day < today).reverse().slice(0, 10);
   box.innerHTML = `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink)">Kommende Schichten</h3>` +
-    (up.length ? up.map(row).join('') : '<div class="empty">Keine kommenden Schichten. Trage im Kalender deine Zeiten ein.</div>') +
-    (past.length ? `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink);margin-top:18px">Zuletzt</h3>` + past.map(row).join('') : '');
+    (up.length ? up.map(e => row(e, true)).join('') : '<div class="empty">Keine kommenden Schichten. Trage im Kalender deine Zeiten ein.</div>') +
+    (past.length ? `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink);margin-top:18px">Zuletzt</h3>` + past.map(e => row(e, false)).join('') : '');
 }
 
 // Schicht offen: turnos livres; tocar = assumir (sai de "offen" para todos)
