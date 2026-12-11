@@ -44,6 +44,8 @@ input[type=time],input[type=date],input[type=number],select{-webkit-appearance:n
 .dtabs button{flex:1;box-shadow:none;background:transparent;color:var(--muted);font-weight:600;padding:9px 4px;font-size:14px}
 .dtabs button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .dot.ev{background:#ff375f}
+#toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:700;font-size:16px;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:90%;text-align:center}
+.dtabs button{font-size:13px!important;padding:9px 2px!important}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{padding:8px 12px;border-radius:16px;background:var(--soft);box-shadow:none;font-size:14px;color:var(--ink)}
 .chips .lbl{width:100%;font-size:12px;color:var(--muted)}
@@ -199,6 +201,7 @@ header .who{font-size:13px;color:var(--muted)}
       </div>
       <div class="card" style="margin-top:14px" id="evList"></div>
     </div>
+    <div class="tab" id="tab-open" hidden><div class="card" id="openBox"></div></div>
     <div class="tab" id="tab-closing" hidden><div class="card" id="closeBox"></div></div>
     <div class="tab" id="tab-admin" hidden><div class="card" id="adminBox"></div></div>
     <div class="tab" id="tab-more" hidden>
@@ -210,6 +213,7 @@ header .who{font-size:13px;color:var(--muted)}
 
 <nav class="tabbar" id="tabbar" hidden></nav>
 
+<div id="toast" hidden></div>
 <div id="backdrop" class="backdrop" hidden></div>
 <div id="sheet" class="sheet" hidden><button class="sheet-x" data-closesheet="1" aria-label="Schließen">✕</button><div id="sheetBody"></div></div>
 
@@ -259,6 +263,13 @@ function iso(d) { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000
 function parseKey(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
 function mondayOf(d) { const x = startOfDay(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
 function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+let toastTimer = null;
+function toast(t) {
+  const el = document.getElementById('toast');
+  el.textContent = t; el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3000);
+}
 function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function isAdmin() { return me && me.role === 'admin'; }
@@ -639,6 +650,7 @@ function syncSlots(needId = 'fNeeded', boxId = 'slotRows') {
   const evT = boxId === 'evSlotRows' && document.getElementById('evTime') ? document.getElementById('evTime').value : '';
   const last = old[old.length - 1] || { start: evT || '18:00', end: '04:00', pid: '' };
   box.innerHTML = [...Array(n)].map((_, i) => slotRowHTML(i, old[i] || { start: last.start, end: last.end, pid: '' })).join('');
+  if (needId === 'fNeeded') { const cr = document.getElementById('createRow'); if (cr) cr.hidden = n === 0; }
 }
 
 // Cria 1 turno por linha (e atribui a pessoa, se escolhida). Devolve true se correu tudo bem.
@@ -690,6 +702,7 @@ async function createShift(key) {
   shiftLoc = null;
   await loadAll();
   openDay(key);
+  toast('Schicht erstellt ✓');
 }
 
 // Trabalhador (ou admin) assume um lugar aberto
@@ -702,7 +715,8 @@ async function claimShift(id, key) {
       : t.includes('shift_gone') ? 'Diese Schicht gibt es nicht mehr.' : t);
   }
   await loadAll();
-  openDay(key);
+  if (!document.getElementById('sheet').hidden) openDay(key);
+  if (!error) toast('Schicht übernommen ✓');
 }
 
 async function markAllRead() {
@@ -764,6 +778,7 @@ function render() {
   renderEvents();
   renderEvChips();
   renderClosing();
+  renderOpen();
   renderAdmin();
   renderTabbar();
 }
@@ -775,7 +790,7 @@ function dayHTML(key) {
   const av = myAvail[key];
   const admin = isAdmin();
   const tabs = [['who', 'Wer arbeitet']];
-  if (admin) tabs.push(['create', 'Erstellen']);
+  if (admin) { tabs.push(['create', 'Erstellen']); tabs.push(['meet', 'Versammlung']); }
   tabs.push(['swap', 'Tauschen']);
   if (!tabs.some(t => t[0] === dayTab)) dayTab = 'who';
 
@@ -783,42 +798,24 @@ function dayHTML(key) {
     <h2 class="sh-title">${esc(cap(d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })))}</h2>
     <div class="dtabs">${tabs.map(([k, lb]) => `<button data-daytab="${k}" class="${dayTab === k ? 'on' : ''}">${lb}</button>`).join('')}</div>`;
 
-  // ----- Aba 1: Wer arbeitet -----
+  // ----- Aba 1: Wer arbeitet (só quem trabalha nesse dia) -----
   if (dayTab === 'who') {
     events.filter(v => v.day === key).forEach(v => {
       h += `<div class="pill" style="margin-top:8px">${v.location_id ? `<span class="tag ${v.location_id}">${v.location_id}</span>` : ''}<span class="tag" style="background:#ff375f">Event</span><span class="pn">${esc(v.title)}</span>${v.start_time ? `<span class="time">${v.start_time.slice(0, 5)} Uhr</span>` : ''}</div>`;
     });
     meetings.filter(m => m.day === key).forEach(m => {
       h += `<div class="pill" style="margin-top:8px"><span class="tag" style="background:var(--accent)">Meeting</span>
-        <span class="pn">${esc(m.title)}</span><span class="time">${m.time} Uhr</span>
-        ${admin ? `<button class="danger" data-delmeeting="${m.id}" data-key="${key}">Löschen</button>` : ''}</div>`;
+        <span class="pn">${esc(m.title)}</span><span class="time">${m.time} Uhr</span></div>`;
     });
+    const working = list.filter(e => !e.open);
     h += `<div class="section"><h3>${admin ? 'Wer arbeitet' : 'Mein Tag'}</h3>`;
-    h += list.length
-      ? list.map(e => `<div class="pill ${e.pid === me.id ? 'me' : ''}">
+    h += working.length
+      ? working.map(e => `<div class="pill ${e.pid === me.id ? 'me' : ''}">
           <span class="tag ${e.loc}">${e.loc}</span>
-          <span class="pn ${e.open ? 'open' : ''}">${esc(e.name)}</span>
-          <span class="time">${e.start}–${e.end}</span>
-          ${e.open && e.sid ? `<button class="ghost" data-claim="${e.sid}" data-key="${key}" style="padding:4px 8px">Übernehmen</button>` : ''}</div>`).join('')
-      : `<div class="empty">${admin ? 'An diesem Tag ist niemand eingetragen.' : 'Keine Zeiten eingetragen.'}</div>`;
+          <span class="pn">${esc(e.name)}</span>
+          <span class="time">${e.start}–${e.end}</span></div>`).join('')
+      : `<div class="empty">${admin ? 'An diesem Tag arbeitet noch niemand.' : 'An diesem Tag hast du keine Schicht.'}</div>`;
     h += `</div>`;
-    h += `<div class="section"><h3>Meine Arbeitszeit eintragen</h3>
-      <p class="hint">Wähle den Ort und trage ein, von wann bis wann du arbeitest.</p>
-      <div class="stack">
-        <div class="seg" id="segLoc">${LOCS.map(l => `<button data-loc="${l}" class="${formLoc === l ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <div class="row2">
-          <label>Beginn<input type="time" id="hStart" value="${mine ? mine.start : '18:00'}"></label>
-          <label>Ende<input type="time" id="hEnd" value="${mine ? mine.end : '04:00'}"></label>
-        </div>
-        <button class="primary" data-save="${key}">${mine ? 'Zeiten aktualisieren' : 'Zeiten speichern'}</button>
-        ${mine ? `<button class="danger" data-del="${key}">Meine Zeiten löschen</button>` : ''}
-        <p class="msg" id="hMsg"></p>
-      </div></div>`;
-    h += `<div class="section"><h3>Kann ich an diesem Tag arbeiten?</h3>
-      <div class="row2">
-        <button class="${av === 'available' ? 'okOn' : ''}" data-av="available" data-key="${key}">Kann</button>
-        <button class="${av === 'unavailable' ? 'noOn' : ''}" data-av="unavailable" data-key="${key}">Kann nicht</button>
-      </div></div>`;
   }
 
   // ----- Aba 2 (só admin): Erstellen -----
@@ -843,11 +840,20 @@ function dayHTML(key) {
       <div class="seg" id="segShiftLoc">${LOCS.map(l => `<button data-sloc="${l}">${l}</button>`).join('')}</div>
       <label>2. Benötigte Personen<select id="fNeeded">${[...Array(26).keys()].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
       <div id="slotRows" class="stack"></div>
-      <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="fNotifyAll" checked style="width:auto;height:auto"> Alle Mitarbeiter benachrichtigen</label>
-      <button class="primary" data-create="${key}">Schicht erstellen</button>
+      <div id="createRow" class="stack" hidden>
+        <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="fNotifyAll" checked style="width:auto;height:auto"> Alle Mitarbeiter benachrichtigen</label>
+        <button class="primary" data-create="${key}">Schicht erstellen</button>
+      </div>
     </div></div>`;
-    h += `<div class="section"><h3>Kellnerversammlung</h3>
-      <div class="row2">
+  }
+
+  // ----- Aba (só admin): Versammlung -----
+  if (dayTab === 'meet' && admin) {
+    const ms = meetings.filter(m => m.day === key);
+    h += `<div class="section"><h3>Kellnerversammlung</h3>`;
+    h += ms.length ? ms.map(m => `<div class="pill"><span class="tag" style="background:var(--accent)">Meeting</span><span class="pn">${esc(m.title)}</span><span class="time">${m.time} Uhr</span>
+        <button class="danger" data-delmeeting="${m.id}" data-key="${key}">Löschen</button></div>`).join('') : '<div class="empty">Für diesen Tag ist keine Versammlung geplant.</div>';
+    h += `<div class="row2" style="margin-top:12px">
         <label>Uhrzeit<input type="time" id="mTime" value="13:30"></label>
         <div style="align-self:end"><button class="primary" data-createmeeting="${key}">Anlegen</button></div>
       </div></div>`;
@@ -1180,6 +1186,7 @@ async function addEvent() {
   syncSlots('evNeeded', 'evSlotRows');
   m.style.color = 'var(--ok)';
   m.textContent = 'Gespeichert ✓' + (rows.length ? ' — ' + rows.length + ' Schichten angelegt' : '');
+  toast(rows.length ? 'Veranstaltung und Schichten erstellt ✓' : 'Veranstaltung gespeichert ✓');
   await loadAll();
 }
 async function deleteEvent(id) {
@@ -1209,6 +1216,7 @@ async function deleteEvent(id) {
 let curTab = 'cal';
 function tabList() {
   const t = [['cal', '📅', 'Kalender'], ['plan', '🗓️', 'Meine Schicht']];
+  if (!isAdmin()) t.push(['open', '🔓', 'Schicht offen']);
   if (isAdmin()) { t.unshift(['event', '🎤', 'Veranstaltung']); t.splice(2, 0, ['closing', '🧾', 'Tagesabschluss']); t.push(['admin', '🛠️', 'Verwaltung']); }
   return t;
 }
@@ -1218,12 +1226,12 @@ function renderTabbar() {
   if (!me) return;
   const swapN = swaps.filter(s => s.rid !== me.id).length;
   bar.innerHTML = tabList().map(([k, ic, lb]) =>
-    `<button data-tab="${k}" class="${k === curTab ? 'on' : ''}"><span class="ti">${ic}</span>${lb}${k === 'plan' && swapN ? ` (${swapN})` : ''}</button>`).join('');
+    `<button data-tab="${k}" class="${k === curTab ? 'on' : ''}"><span class="ti">${ic}</span>${lb}${k === 'plan' && swapN ? ` (${swapN})` : ''}${k === 'open' && openSlots.length ? ` (${openSlots.reduce((a, o) => a + o.free, 0)})` : ''}</button>`).join('');
 }
 function showTab(k) {
   if (k !== 'more' && !tabList().some(t => t[0] === k)) k = 'cal';
   curTab = k;
-  ['event', 'cal', 'closing', 'plan', 'admin', 'more'].forEach(n => { document.getElementById('tab-' + n).hidden = n !== k; });
+  ['event', 'cal', 'closing', 'plan', 'open', 'admin', 'more'].forEach(n => { document.getElementById('tab-' + n).hidden = n !== k; });
   document.querySelector('.wrap').scrollTop = 0;
   renderTabbar();
 }
@@ -1248,6 +1256,21 @@ function renderPlan() {
   box.innerHTML = `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink)">Kommende Schichten</h3>` +
     (up.length ? up.map(row).join('') : '<div class="empty">Keine kommenden Schichten. Trage im Kalender deine Zeiten ein.</div>') +
     (past.length ? `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink);margin-top:18px">Zuletzt</h3>` + past.map(row).join('') : '');
+}
+
+// Schicht offen: turnos livres; tocar = assumir (sai de "offen" para todos)
+function openRowsHTML() {
+  return openSlots.map(o => `<div class="prow2"><span class="tag ${o.loc}">${o.loc}</span>
+    <span class="grow"><b>${esc(fmtDay(o.day))}</b><br><span style="color:var(--muted)">${o.start}–${o.end}${o.free > 1 ? ' · ' + o.free + ' Plätze' : ''}</span></span>
+    <button class="primary" style="width:auto" data-claim="${o.sid}" data-key="${o.day}">Übernehmen</button></div>`).join('');
+}
+function renderOpen() {
+  const box = document.getElementById('openBox');
+  if (!me || !box) return;
+  const today = iso(new Date());
+  const keep = openSlots.filter(o => o.day >= today);
+  box.innerHTML = `<p class="hint">Freie Schichten. Tippe auf „Übernehmen“, dann gehört die Schicht dir.</p>` +
+    (keep.length ? openRowsHTML() : '<div class="empty">Zurzeit sind keine Schichten offen.</div>');
 }
 
 // Tagesabschluss (admin): escolher um dia e abrir o fim do dia
@@ -1279,8 +1302,8 @@ function renderAdmin() {
   const metUp = meetings.filter(m => m.day >= today).sort((a, b) => a.day.localeCompare(b.day));
   const H = t => `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.6px;font-weight:600;margin-top:16px">${t}</h3>`;
   box.innerHTML = `<p class="hint">Neue Schichten und Kellnerversammlung: im Kalender einen Tag antippen.</p>` +
-    H('Offene Plätze') +
-    (openDays.length ? openDays.map(k => `<div class="prow2" data-day="${k}" style="cursor:pointer"><span class="grow"><b>${esc(fmtDay(k))}</b></span><span class="tag" style="background:var(--muted)">${openByDay[k]} offen</span></div>`).join('') : '<div class="empty">Keine offenen Plätze.</div>') +
+    H('Offene Schichten') +
+    (openSlots.length ? openRowsHTML() : '<div class="empty">Keine offenen Schichten.</div>') +
     H('Kellnerversammlung') +
     (metUp.length ? metUp.map(m => `<div class="prow2" data-day="${m.day}" style="cursor:pointer"><span class="grow"><b>${esc(fmtDay(m.day))}</b></span><span class="time" style="color:var(--muted)">${m.time} Uhr</span></div>`).join('') : '<div class="empty">Keine geplant.</div>');
 }
@@ -1318,7 +1341,7 @@ document.addEventListener('click', e => {
   if (t.dataset.tab) { showTab(t.dataset.tab); return; }
   if (t.dataset.closesheet) { closeSheet(); return; }
   if (t.dataset.daytab) { dayTab = t.dataset.daytab; openSheet(dayHTML(selected)); syncSlots(); return; }
-  if (t.dataset.claim) { claimShift(t.dataset.claim, t.dataset.key); return; }
+  if (t.dataset.claim) { if (confirm('Diese Schicht übernehmen?')) claimShift(t.dataset.claim, t.dataset.key); return; }
   if (t.dataset.evloc) {
     evLoc = t.dataset.evloc;
     document.querySelectorAll('.bigloc .bl').forEach(b => b.classList.toggle('on', b.dataset.evloc === evLoc));
