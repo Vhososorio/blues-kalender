@@ -1273,6 +1273,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 
 // ----- Tagesabschluss (fim do dia): horas reais e valor a pagar — só para admins -----
 const DEFAULT_RATE = 14; // € por hora (por defeito; pode ser mudado por pessoa)
+const cashOpt = (pid, name) => !String(pid).startsWith('g:') && /^(vitor|dani)\b/i.test((name || '').trim());
 const rateFor = name => /^(vitor|dani)\b/i.test((name || '').trim()) ? 15.5 : DEFAULT_RATE;
 const EUR = n => n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 const HRS = n => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1299,29 +1300,49 @@ function closingRowHTML(r) {
     <div class="row2" style="margin-top:8px">
       <label>Stundenlohn (€)<input type="number" class="cRate" min="0" step="0.5" value="${r.rate}"></label>
       <label>Ergebnis<div class="cOut" style="padding:11px 0;font-weight:600;color:var(--ink)"></div></label>
-    </div></div>`;
+    </div>
+    ${cashOpt(r.pid, r.name) ? `<label style="display:flex;align-items:center;gap:10px;margin-top:10px;font-weight:700"><input type="checkbox" class="cCash" ${r.cash ? 'checked' : ''} style="width:22px;height:22px;margin:0"> Cash (Betrag berechnen)</label>` : ''}</div>`;
 }
 
 function recalcClosing() {
-  let th = 0, tp = 0;
+  let th = 0, tp = 0, tx = 0;
   document.querySelectorAll('#closingRows .crow').forEach(r => {
     const h = calcHours(r.querySelector('.cStart').value, r.querySelector('.cEnd').value);
     const rate = parseFloat(r.querySelector('.cRate').value) || 0;
+    const cb = r.querySelector('.cCash');
+    const pays = !cb || cb.checked;
     th += h;
-    tp += h * rate;
-    r.querySelector('.cOut').textContent = `${HRS(h)} Std. · ${EUR(h * rate)}`;
+    if (pays) tp += h * rate;
+    r.querySelector('.cOut').textContent = pays ? `${HRS(h)} Std. · ${EUR(h * rate)}` : `${HRS(h)} Std.`;
   });
+  document.querySelectorAll('#closingExtras .xrow').forEach(r => { tx += parseFloat(r.querySelector('.xAmt').value) || 0; });
   const tot = document.getElementById('cTotal');
-  if (tot) tot.textContent = `Gesamt: ${HRS(th)} Std. · ${EUR(tp)}`;
+  if (tot) tot.innerHTML = `Gesamtbetrag: ${EUR(tp + tx)}<div style="font-weight:500;font-size:14px;color:var(--muted);margin-top:4px">${HRS(th)} Std. · Löhne ${EUR(tp)}${tx ? ` · Sonstiges ${EUR(tx)}` : ''}</div>`;
+}
+function extraRowHTML(x) {
+  return `<div class="xrow pill" style="display:block"><div class="shrow"><b class="xLbl">${esc(x.label)}</b>
+    <button class="danger" data-delxrow="1" style="margin-left:auto">Entfernen</button></div>
+    <label style="margin-top:8px">Betrag (€)<input type="number" class="xAmt" step="0.5" value="${x.amount}"></label></div>`;
+}
+function addExtraRow() {
+  const el = document.getElementById('xText');
+  const txt = (el.value || '').trim();
+  const m = txt.match(/^(.*?)[\s:]*(-?\d+(?:[.,]\d+)?)\s*(?:€|eur|euro)?\s*$/i);
+  if (!m || !m[1].trim()) { alert('Bitte so schreiben: Name und Betrag, z. B. „DJ Tommy 250 €“.'); return; }
+  document.getElementById('closingExtras').insertAdjacentHTML('beforeend', extraRowHTML({ label: cap(m[1].trim()), amount: parseFloat(m[2].replace(',', '.')) }));
+  el.value = '';
+  recalcClosing();
 }
 
 async function openClosing(key, loc) {
   if (!loc) loc = 'BLUES';
   const { data, error } = await sb.from('final_hours')
-    .select('profile_id,location_id,start_time,end_time,hourly_rate').eq('day', key);
+    .select('profile_id,location_id,start_time,end_time,hourly_rate,cash').eq('day', key);
   if (error) { alert(error.message); return; }
   const gf = await sb.from('guest_final_hours').select('guest_id,name,location_id,start_time,end_time,hourly_rate').eq('day', key);
   const guestSaved = (gf.data || []).map(r => ({ pid: 'g:' + r.guest_id, name: capN(r.name), loc: r.location_id, start: r.start_time.slice(0, 5), end: r.end_time.slice(0, 5), rate: Number(r.hourly_rate) }));
+  const ex = await sb.from('closing_extras').select('label,amount').eq('day', key).eq('location_id', loc).order('created_at');
+  const extras = (ex.data || []).map(x => ({ label: x.label, amount: Number(x.amount) }));
   const savedHere = (data || []).filter(r => r.location_id === loc);
   const guestHere = guestSaved.filter(r => r.loc === loc);
   const rows = (savedHere.length || guestHere.length)
@@ -1331,18 +1352,25 @@ async function openClosing(key, loc) {
         loc: r.location_id,
         start: r.start_time.slice(0, 5),
         end: r.end_time.slice(0, 5),
-        rate: Number(r.hourly_rate)
+        rate: Number(r.hourly_rate),
+        cash: r.cash !== false
       })).concat(guestHere)
     // ainda sem abrir o fim do dia: sugere quem estava escalado ou registou horas
     : dayInfo(key).filter(e => !e.open && e.pid && e.loc === loc).map(e => ({
-        pid: e.pid, name: e.name, loc: e.loc, start: e.start, end: '', rate: rateFor(e.name)
+        pid: e.pid, name: e.name, loc: e.loc, start: e.start, end: '', rate: rateFor(e.name), cash: !cashOpt(e.pid, e.name)
       }));
   const title = cap(parseKey(key).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }));
   openSheet(`<div class="grab"></div>
     <button class="ghost" data-backday="${key}" style="padding:0 0 8px">‹ Zurück zum Tag</button>
     <h2 class="sh-title">Tagesabschluss <span class="tag ${loc}" style="vertical-align:middle">${loc}</span></h2>
     <div class="sub">${esc(title)} — echte Zeiten eintragen, die Stunden und der Betrag werden automatisch berechnet.</div>
-    <div id="closingRows" class="stack">${rows.map(closingRowHTML).join('')}</div>
+    <div id="closingRows" class="stack">${rows.map(r => closingRowHTML({ cash: true, ...r })).join('')}</div>
+    <h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink);margin-top:16px">Sonstiges (manuell)</h3>
+    <div id="closingExtras" class="stack">${extras.map(extraRowHTML).join('')}</div>
+    <div class="section"><h3>Manuell eintragen</h3>
+      <p class="hint" style="margin:0 0 8px">Einfach schreiben, z. B. „DJ Tommy 250 €“ oder „Personalkosten 400“.</p>
+      <div style="display:flex;gap:8px"><input type="text" id="xText" placeholder="Name Betrag" autocomplete="off" style="flex:1"><button data-addx="1" style="width:auto">Hinzufügen</button></div>
+    </div>
     <div class="section"><h3>Person hinzufügen</h3>
       <div class="row2">
         <select id="cAddPerson">${people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
@@ -1366,7 +1394,7 @@ function addClosingRow() {
   const end = '';
   const name = (people.find(p => p.id === pid) || {}).name || '?';
   document.getElementById('closingRows').insertAdjacentHTML('beforeend',
-    closingRowHTML({ pid, name, loc: document.getElementById('cAddLoc').value, start, end, rate: rateFor(name) }));
+    closingRowHTML({ pid, name, loc: document.getElementById('cAddLoc').value, start, end, rate: rateFor(name), cash: !cashOpt(pid, name) }));
   recalcClosing();
 }
 
@@ -1391,8 +1419,11 @@ async function saveClosing(key, loc) {
     start_time: r.querySelector('.cStart').value,
     end_time: r.querySelector('.cEnd').value,
     hourly_rate: parseFloat(r.querySelector('.cRate').value),
+    cash: r.querySelector('.cCash') ? r.querySelector('.cCash').checked : true,
     created_by: me.id
   }));
+  const extraRows = [...document.querySelectorAll('#closingExtras .xrow')].map(r => ({ day: key, location_id: loc, label: r.querySelector('.xLbl').textContent, amount: parseFloat(r.querySelector('.xAmt').value), created_by: me.id }));
+  if (extraRows.some(x => isNaN(x.amount))) { m.textContent = 'Bitte bei allen manuellen Einträgen einen Betrag angeben.'; return; }
   if ([...rows, ...guestRows].some(r => !r.start_time || !r.end_time || isNaN(r.hourly_rate) || r.hourly_rate < 0)) {
     m.textContent = 'Bitte bei allen Zeiten und Stundenlohn ausfüllen.'; return;
   }
@@ -1412,6 +1443,12 @@ async function saveClosing(key, loc) {
   if (guestRows.length) {
     const { error: e4 } = await sb.from('guest_final_hours').upsert(guestRows, { onConflict: 'guest_id' });
     if (e4) { m.textContent = e4.message; return; }
+  }
+  const { error: e5 } = await sb.from('closing_extras').delete().eq('day', key).eq('location_id', loc);
+  if (e5) { m.textContent = e5.message; return; }
+  if (extraRows.length) {
+    const { error: e6 } = await sb.from('closing_extras').insert(extraRows);
+    if (e6) { m.textContent = e6.message; return; }
   }
   m.style.color = 'var(--ok)';
   m.textContent = 'Gespeichert ✓';
@@ -1754,6 +1791,8 @@ document.addEventListener('click', async e => {
   if (t.dataset.closing) { openClosing(t.dataset.closing, t.dataset.loc); return; }
   if (t.dataset.backday) { openDay(t.dataset.backday); return; }
   if (t.dataset.addcrow) { addClosingRow(); return; }
+  if (t.dataset.addx) { addExtraRow(); return; }
+  if (t.dataset.delxrow) { t.closest('.xrow').remove(); recalcClosing(); return; }
   if (t.dataset.delcrow) { t.closest('.crow').remove(); recalcClosing(); return; }
   if (t.dataset.saveclosing) { saveClosing(t.dataset.saveclosing, t.dataset.loc); return; }
   if (t.dataset.sloc) {
@@ -1826,7 +1865,7 @@ document.addEventListener('input', e => {
   if (e.target.id.startsWith('fNeeded-')) syncSlots(e.target.id, 'slotRows-' + e.target.id.split('-')[1]);
   else if (e.target.id === 'evNeeded') syncSlots('evNeeded', 'evSlotRows');
   else if (e.target.id === 'evTitle') renderEvChips();
-  else if (e.target.closest && e.target.closest('#closingRows')) recalcClosing();
+  else if (e.target.closest && e.target.closest('#closingRows, #closingExtras')) recalcClosing();
 });
 
 // ----- Puxar para baixo = atualizar (dados + nova versão da app) -----
