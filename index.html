@@ -965,9 +965,9 @@ function dayHTML(key) {
     const working = list.filter(e => !e.open).sort((x, y) => x.start.localeCompare(y.start) || x.loc.localeCompare(y.loc));
     h += `<div class="section"><h3>${admin ? 'Wer arbeitet' : 'Mein Tag'}</h3>`;
     if (admin && working.length > 1) h += `<p class="hint" style="margin:0 0 10px">Zum Tauschen: die Punkte links gedrückt halten und auf eine andere Person ziehen.</p>`;
-    const pillHTML = e => `<div class="pill ${e.pid === me.id ? 'me' : ''}" style="flex-wrap:wrap" ${admin && !e.open && !e.guest ? `data-dragpid="${e.pid}" data-dragsid="${e.sid || ''}"` : ''}>
+    const pillHTML = e => `<div class="pill ${e.pid === me.id ? 'me' : ''}" style="flex-wrap:wrap" ${admin && !e.open ? `data-dragpid="${e.pid}" data-dragsid="${e.sid || ''}"` : ''}>
           <span class="tag ${e.loc}">${e.loc}</span>
-          ${admin && !e.open && !e.guest ? `<span class="grip" title="Ziehen zum Tauschen"><svg viewBox="0 0 18 18"><circle cx="6" cy="3" r="1.6"/><circle cx="12" cy="3" r="1.6"/><circle cx="6" cy="9" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="6" cy="15" r="1.6"/><circle cx="12" cy="15" r="1.6"/></svg></span>` : ''}
+          ${admin && !e.open ? `<span class="grip" title="Ziehen zum Tauschen"><svg viewBox="0 0 18 18"><circle cx="6" cy="3" r="1.6"/><circle cx="12" cy="3" r="1.6"/><circle cx="6" cy="9" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="6" cy="15" r="1.6"/><circle cx="12" cy="15" r="1.6"/></svg></span>` : ''}
           <span class="pn" style="min-width:90px;font-size:20px;font-weight:700">${esc(e.name)}${e.guest ? ' <span style="font-size:12px;font-weight:600;color:var(--muted)">(extern)</span>' : ''}${shiftTitles[e.sid] ? `<br><span style="font-weight:400;color:var(--muted);font-size:14px">${esc(shiftTitles[e.sid])}</span>` : ''}</span>
           <span class="time" style="font-size:16px;font-weight:700;color:var(--ink);white-space:nowrap">${rng(e)}</span>
           ${admin && !e.open ? `<div style="flex-basis:100%;display:flex;justify-content:flex-end;gap:8px"><button class="ghost" style="width:auto;padding:6px 12px;font-size:14px" data-edit="${e.pid}" data-sid="${e.sid || ''}">✎ Bearbeiten</button>${e.sid ? `<button class="danger" style="width:auto;padding:6px 12px;font-size:13px" data-cancel="${e.sid}" data-key="${key}">Schicht absagen</button>` : ''}</div>` : ''}</div>${admin && editPid === e.pid ? editorHTML(e, key) : ''}`;
@@ -1918,13 +1918,21 @@ async function swapPeople(key, a, b) {
     if (r.error) { alert(r.error.message); await loadAll(); return; }
     r = await sb.from('shift_assignments').update({ shift_id: a.sid }).eq('shift_id', b.sid).eq('profile_id', b.pid);
     if (r.error) { alert(r.error.message); await loadAll(); return; }
-  } else {
+  } else if (!ia.guest && !ib.guest) {
     const { error } = await sb.rpc('admin_swap_logs', { p_day: key, p_a: a.pid, p_b: b.pid });
     if (error) { alert(error.message); return; }
+  } else {
+    const apply = async (en, d) => en.guest
+      ? sb.from('guest_entries').update({ location_id: d.loc, start_time: d.start, end_time: d.end, open_end: !!d.oe }).eq('id', en.gid)
+      : sb.rpc('admin_set_log', { p_day: key, p_profile: en.pid, p_loc: d.loc, p_start: d.start, p_end: d.end, p_open_end: !!d.oe });
+    for (const [en, d] of [[ia, ib], [ib, ia]]) {
+      const r = await apply(en, d);
+      if (r.error) { alert(r.error.message); await loadAll(); return; }
+    }
   }
   const msg = (from, to) => [`🔁 Du wurdest getauscht: jetzt bei ${to.loc}`, `${whenTxt(key, to)} · Vorher: ${from.loc}, ${whenTime(from)} · Bitte bestätigen.`];
-  if (a.pid !== me.id) { const [t, bd] = msg(ia, ib); await notify([a.pid], t, bd, true); }
-  if (b.pid !== me.id) { const [t, bd] = msg(ib, ia); await notify([b.pid], t, bd, true); }
+  if (a.pid !== me.id && !ia.guest) { const [t, bd] = msg(ia, ib); await notify([a.pid], t, bd, true); }
+  if (b.pid !== me.id && !ib.guest) { const [t, bd] = msg(ib, ia); await notify([b.pid], t, bd, true); }
   await loadAll();
   openDay(key);
   [a.pid, b.pid].forEach((pid, i) => {
