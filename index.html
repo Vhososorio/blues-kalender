@@ -44,6 +44,7 @@ input[type=time],input[type=date],input[type=number],select{-webkit-appearance:n
 .dtabs button{flex:1;box-shadow:none;background:transparent;color:var(--muted);font-weight:600;padding:9px 4px;font-size:14px}
 .dtabs button[data-daytab="create"]{background:rgba(36,156,71,.35)!important;color:#fff!important}
 .dtabs button[data-daytab="create"].on{background:#249c47!important}
+.dtabs button.on{box-shadow:inset 0 0 0 2px rgba(255,255,255,.95),0 0 14px rgba(255,255,255,.4)!important}
 .dtabs button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .dot.ev{background:#ff375f}
 .locbox{border-radius:18px;padding:12px;margin-bottom:14px;border:2px solid var(--line)}
@@ -294,6 +295,7 @@ let swaps = [];           // pedidos de troca abertos
 let events = [];          // Veranstaltung (texto livre): [{ id, day, title }]
 let dayTab = 'create';
 let editMine = null;
+let roster = [];
 let evLoc = null;
 let swapStatus = {};      // estado dos pedidos de troca referidos nos avisos
 async function loadSwapStatus() {
@@ -468,6 +470,10 @@ async function start(userId) {
 }
 
 async function loadAll() {
+  if (me && me.role !== 'admin') {
+    const r = await sb.rpc('day_roster');
+    roster = (r.data || []).map(x => ({ name: capN(x.name), loc: x.location_id, day: x.day, start: x.start_time.slice(0, 5), end: x.end_time.slice(0, 5), oe: !!x.open_end, pid: x.profile_id, open: false, sid: x.shift_id || '' }));
+  }
   const [pp, sh, av, nt, wl, sw, mt, ev, et, os, stt] = await Promise.all([
     sb.from('profiles').select('id,name,role').eq('active', true).order('name'),
     sb.from('shifts').select('id,location_id,day,start_time,end_time,open_end,needed,shift_assignments(profile_id,status,profiles(name))').eq('cancelled', false),
@@ -871,7 +877,9 @@ function dayInfo(key) {
   // Só o admin vê toda a gente; cada trabalhador vê apenas as próprias horas (e as pessoas externas)
   let visible = out;
   if (!isAdmin()) {
-    visible = out.filter(e => e.pid === me.id || e.guest);
+    const mine = out.some(e => e.pid === me.id);
+    visible = out.filter(e => e.pid === me.id || (mine && e.guest));
+    if (mine) roster.filter(r => r.day === key && r.pid !== me.id).forEach(r => visible.push({ ...r, sid: '' }));
     openSlots.filter(o => o.day === key).forEach(o => {
       for (let i = 0; i < o.free; i++)
         visible.push({ name: 'Offen', loc: o.loc, start: o.start, end: o.end, oe: o.oe, pid: null, open: true, sid: o.sid });
@@ -968,7 +976,7 @@ function dayHTML(key) {
         <span class="pn">${esc(m.title)}</span><span class="time">${m.time} Uhr</span></div>`;
     });
     const working = list.filter(e => !e.open).sort((x, y) => x.start.localeCompare(y.start) || x.loc.localeCompare(y.loc));
-    h += `<div class="section"><h3>${admin ? 'Wer arbeitet' : 'Mein Tag'}</h3>`;
+    h += `<div class="section"><h3>Wer arbeitet am ${key.slice(8, 10)}.${key.slice(5, 7)}.${key.slice(2, 4)}</h3>`;
     if (admin && working.length > 1) h += `<p class="hint" style="margin:0 0 10px">Zum Tauschen: die Punkte links gedrückt halten und auf eine andere Person ziehen.</p>`;
     const pillHTML = e => `<div class="pill ${e.pid === me.id ? 'me' : ''}" style="flex-wrap:wrap" ${admin && !e.open ? `data-dragpid="${e.pid}" data-dragsid="${e.sid || ''}"` : ''}>
           <span class="tag ${e.loc}">${e.loc}</span>
