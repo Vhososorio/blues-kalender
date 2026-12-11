@@ -277,7 +277,7 @@ let myAvail = {};         // { 'YYYY-MM-DD': 'available'|'unavailable' }
 let notifs = [];
 let swaps = [];           // pedidos de troca abertos
 let events = [];          // Veranstaltung (texto livre): [{ id, day, title }]
-let dayTab = 'who';
+let dayTab = 'create';
 let evLoc = null;
 let swapStatus = {};      // estado dos pedidos de troca referidos nos avisos
 async function loadSwapStatus() {
@@ -892,7 +892,7 @@ function dayHTML(key) {
   tabs.push(['who', 'Wer arbeitet']);
   if (admin && (parseKey(key).getDay() === 6 || meetings.some(m => m.day === key))) tabs.push(['meet', 'KV']);
   if (admin) tabs.push(['shifts', 'Schichten']);
-  if (!tabs.some(t => t[0] === dayTab)) dayTab = admin ? 'create' : 'who';
+  if (!tabs.some(t => t[0] === dayTab)) dayTab = 'create';
 
   let h = `<div class="grab"></div>
     <h2 class="sh-title">${esc(cap(d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })))}</h2>
@@ -1042,7 +1042,7 @@ function closeSheet() {
 }
 function openDay(key) {
   const keep = openedDay === key && !document.getElementById('sheet').hidden;
-  if (!keep) dayTab = isAdmin() ? 'create' : 'who';
+  if (!keep) dayTab = 'create';
   openedDay = key;
   selected = key;
   formLoc = (logs.find(l => l.day === key && l.pid === me.id) || {}).loc || formLoc;
