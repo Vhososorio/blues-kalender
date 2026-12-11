@@ -836,6 +836,7 @@ async function claimShift(id, key) {
     const t = error.message || '';
     alert(t.includes('shift_full') ? 'Dieser Platz ist leider schon vergeben.'
       : t.includes('already_in') ? 'Du bist hier schon eingeteilt.'
+      : t.includes('already_busy') ? 'Du bist an diesem Tag schon eingeteilt.'
       : t.includes('shift_gone') ? 'Diese Schicht gibt es nicht mehr.' : t);
   }
   await loadAll();
@@ -1190,7 +1191,7 @@ async function claimFromNotif(id) {
   const { error } = await sb.rpc('claim_shift', { p_shift: m[0].sid });
   if (error) {
     const t = error.message || '';
-    alert(t.includes('shift_full') ? 'Dieser Platz ist leider schon vergeben.' : t.includes('already_in') ? 'Du bist hier schon eingeteilt.' : t);
+    alert(t.includes('shift_full') ? 'Dieser Platz ist leider schon vergeben.' : t.includes('already_in') ? 'Du bist hier schon eingeteilt.' : t.includes('already_busy') ? 'Du bist an diesem Tag schon eingeteilt.' : t);
   } else toast('Schicht übernommen ✓');
   await loadAll();
   openNotifs();
@@ -1614,12 +1615,12 @@ const busyOn = day => logs.some(l => l.day === day && l.pid === me.id) || shifts
 function openRowsHTML() {
   const today = iso(new Date());
   return LOCS.map(l => {
-    const g = openSlots.filter(o => o.loc === l && o.day >= today && (isAdmin() || !busyOn(o.day)));
+    const g = openSlots.filter(o => o.loc === l && o.day >= today);
     if (!g.length) return '';
     return `<div style="margin-bottom:14px">` + g.map(o => `<div class="prow2"><span class="tag ${o.loc}">${o.loc}</span>
     <span class="grow"><b>${esc(fmtDay(o.day))}</b>${shiftTitles[o.sid] ? `<br><span style="font-weight:700">${esc(shiftTitles[o.sid])}</span>` : ''}<br><span style="color:var(--muted)">${rng(o)}${o.free > 1 ? ' · ' + o.free + ' Plätze' : ''}</span></span>
     ${isAdmin() ? `<button class="danger" style="width:auto;padding:9px 11px;line-height:0" data-delopen="${o.sid}" data-key="${o.day}" aria-label="Schicht löschen" title="Schicht löschen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>` : ''}
-    <button class="primary" style="width:auto" data-claim="${o.sid}" data-key="${o.day}">Übernehmen</button></div>`).join('') + `</div>`;
+    ${busyOn(o.day) ? `<button class="ghost" style="width:auto;opacity:.55" disabled>Du bist schon eingeteilt</button>` : `<button class="primary" style="width:auto" data-claim="${o.sid}" data-key="${o.day}">Übernehmen</button>`}</div>`).join('') + `</div>`;
   }).join('');
 }
 function renderOpen() {
