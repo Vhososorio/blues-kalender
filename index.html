@@ -44,6 +44,15 @@ input[type=time],input[type=date],input[type=number],select{-webkit-appearance:n
 .dtabs button{flex:1;box-shadow:none;background:transparent;color:var(--muted);font-weight:600;padding:9px 4px;font-size:14px}
 .dtabs button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .dot.ev{background:#ff375f}
+.locbox{border-radius:18px;padding:12px;margin-bottom:14px;border:2px solid var(--line)}
+.locbox.BLUES{border-color:var(--blues);background:rgba(10,132,255,.08)}
+.locbox.VFL{border-color:var(--vfl);background:rgba(255,159,10,.10)}
+.lochead{display:inline-block;color:#fff;font-weight:800;font-size:18px;letter-spacing:.5px;padding:6px 16px;border-radius:12px;margin-bottom:10px}
+.locbox.BLUES .lochead{background:var(--blues)}
+.locbox.VFL .lochead{background:var(--vfl)}
+.locbox .slot{background:var(--card)!important;border-left:6px solid var(--line)}
+.locbox.BLUES .slot{border-left-color:var(--blues)}
+.locbox.VFL .slot{border-left-color:var(--vfl)}
 #toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:700;font-size:16px;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:90%;text-align:center}
 .dtabs button{font-size:15px!important;padding:12px 2px!important}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -625,9 +634,10 @@ async function assignTo(sid, key) {
 // o seu próprio horário (e, se quiser, já a pessoa). Cada linha vira um turno de 1 pessoa.
 let shiftLoc = null;
 
-function slotRowHTML(i, v) {
+function slotRowHTML(i, v, loc) {
+  const col = loc === 'BLUES' ? 'var(--blues)' : loc === 'VFL' ? 'var(--vfl)' : 'var(--ink)';
   return `<div class="slot pill" style="display:block">
-    <div style="margin-bottom:8px"><b>Person ${i + 1}</b></div>
+    <div style="margin-bottom:8px"><b style="color:${col}">${loc ? loc + ' · ' : ''}Person ${i + 1}</b></div>
     <div class="row2">
       <label>Beginn<input type="time" class="sStart" value="${v.start}"></label>
       <label>Ende<input type="time" class="sEnd" value="${v.end}"></label>
@@ -637,6 +647,8 @@ function slotRowHTML(i, v) {
       ${people.map(p => `<option value="${p.id}" ${v.pid === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
     </select></label></div>`;
 }
+
+function syncAllSlots() { LOCS.forEach(l => syncSlots('fNeeded-' + l, 'slotRows-' + l)); }
 
 // Uma linha de horário por pessoa necessária; ao mudar o número, as linhas acompanham
 function syncSlots(needId = 'fNeeded', boxId = 'slotRows') {
@@ -651,8 +663,11 @@ function syncSlots(needId = 'fNeeded', boxId = 'slotRows') {
   }));
   const evT = boxId === 'evSlotRows' && document.getElementById('evTime') ? document.getElementById('evTime').value : '';
   const last = old[old.length - 1] || { start: evT || '18:00', end: '04:00', pid: '' };
-  box.innerHTML = [...Array(n)].map((_, i) => slotRowHTML(i, old[i] || { start: last.start, end: last.end, pid: '' })).join('');
-  if (needId === 'fNeeded') { const cr = document.getElementById('createRow'); if (cr) cr.hidden = n === 0; }
+  box.innerHTML = [...Array(n)].map((_, i) => slotRowHTML(i, old[i] || { start: last.start, end: last.end, pid: '' }, boxId.includes('-') ? boxId.split('-')[1] : (boxId === 'evSlotRows' ? evLoc : ''))).join('');
+  if (needId.startsWith('fNeeded')) {
+    const total = LOCS.reduce((a, l) => a + (parseInt((document.getElementById('fNeeded-' + l) || {}).value, 10) || 0), 0);
+    const cr = document.getElementById('createRow'); if (cr) cr.hidden = total === 0;
+  }
 }
 
 // Cria 1 turno por linha (e atribui a pessoa, se escolhida). Devolve true se correu tudo bem.
@@ -695,16 +710,19 @@ function checkSlotRows(rows) {
 }
 
 async function createShift(key) {
-  if (!shiftLoc) { alert('Bitte zuerst BLUES oder VFL wählen.'); return; }
-  const rows = readSlotRows('slotRows');
-  if (!rows.length) { alert('Bitte zuerst die Anzahl der Personen wählen.'); return; }
-  if (!checkSlotRows(rows)) return;
-  const ok = await makeShifts(key, shiftLoc, rows, document.getElementById('fNotifyAll').checked, '');
-  if (!ok) return;
-  shiftLoc = null;
+  const groups = LOCS.map(l => ({ loc: l, rows: readSlotRows('slotRows-' + l) })).filter(g => g.rows.length);
+  if (!groups.length) { alert('Bitte zuerst die Anzahl der Personen wählen.'); return; }
+  const all = groups.flatMap(g => g.rows);
+  if (!checkSlotRows(all)) return;
+  const notifyAll = document.getElementById('fNotifyAll').checked;
+  for (const g of groups) {
+    const ok = await makeShifts(key, g.loc, g.rows, notifyAll, '');
+    if (!ok) return;
+  }
+  const total = all.length;
   await loadAll();
   openDay(key);
-  toast('Schicht erstellt ✓');
+  toast(`Schicht erstellt ✓ (${groups.map(g => g.loc + ' ' + g.rows.length).join(' · ')})`);
 }
 
 // Trabalhador (ou admin) assume um lugar aberto
@@ -837,11 +855,12 @@ function dayHTML(key) {
       </div>`;
     });
     if (dayShifts.length) h += `</div>`;
-    h += `<div class="section"><h3>Neue Schicht</h3><div class="stack">
-      <div style="font-size:15px;font-weight:600">1. Ort wählen</div>
-      <div class="seg" id="segShiftLoc">${LOCS.map(l => `<button data-sloc="${l}">${l}</button>`).join('')}</div>
-      <label>2. Benötigte Personen<select id="fNeeded">${[...Array(26).keys()].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
-      <div id="slotRows" class="stack"></div>
+    h += `<div class="section"><h3>Neue Schicht — Personen pro Ort</h3><div class="stack">
+      ${LOCS.map(l => `<div class="locbox ${l}">
+        <div class="lochead">${l}</div>
+        <label>Benötigte Personen in ${l}<select id="fNeeded-${l}">${[...Array(26).keys()].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
+        <div id="slotRows-${l}" class="stack" style="margin-top:10px"></div>
+      </div>`).join('')}
       <div id="createRow" class="stack" hidden>
         <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="fNotifyAll" checked style="width:auto;height:auto"> Alle Mitarbeiter benachrichtigen</label>
         <button class="primary" data-create="${key}">Schicht erstellen</button>
@@ -896,7 +915,7 @@ function openDay(key) {
   shiftLoc = null;
   render();
   openSheet(dayHTML(key));
-  syncSlots();
+  syncAllSlots();
 }
 function openNotifs() {
   const list = notifs.length
@@ -1341,7 +1360,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.closepick) { const v = document.getElementById('clDay').value; if (v) openClosing(v); return; }
   if (t.dataset.tab) { showTab(t.dataset.tab); return; }
   if (t.dataset.closesheet) { closeSheet(); return; }
-  if (t.dataset.daytab) { dayTab = t.dataset.daytab; openSheet(dayHTML(selected)); syncSlots(); return; }
+  if (t.dataset.daytab) { dayTab = t.dataset.daytab; openSheet(dayHTML(selected)); syncAllSlots(); return; }
   if (t.dataset.claim) { if (confirm('Diese Schicht übernehmen?')) claimShift(t.dataset.claim, t.dataset.key); return; }
   if (t.dataset.evloc) {
     evLoc = t.dataset.evloc;
@@ -1393,9 +1412,9 @@ document.addEventListener('change', e => {
     const prev = e.target.dataset.prev, now = e.target.value;
     document.querySelectorAll('#evSlotRows .sStart').forEach(i => { if (i.value === prev || !i.value) i.value = now; });
     e.target.dataset.prev = now;
-  } if (e.target.id === 'fNeeded') syncSlots(); if (e.target.id === 'evNeeded') syncSlots('evNeeded', 'evSlotRows'); });
+  } if (e.target.id.startsWith('fNeeded-')) syncSlots(e.target.id, 'slotRows-' + e.target.id.split('-')[1]); if (e.target.id === 'evNeeded') syncSlots('evNeeded', 'evSlotRows'); });
 document.addEventListener('input', e => {
-  if (e.target.id === 'fNeeded') syncSlots();
+  if (e.target.id.startsWith('fNeeded-')) syncSlots(e.target.id, 'slotRows-' + e.target.id.split('-')[1]);
   else if (e.target.id === 'evNeeded') syncSlots('evNeeded', 'evSlotRows');
   else if (e.target.id === 'evTitle') renderEvChips();
   else if (e.target.closest && e.target.closest('#closingRows')) recalcClosing();
