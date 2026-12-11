@@ -47,6 +47,7 @@ input[type=time],input[type=date],input[type=number],select{-webkit-appearance:n
 .dtabs button.on{box-shadow:inset 0 0 0 2px rgba(255,255,255,.95),0 0 14px rgba(255,255,255,.4)!important}
 .dtabs button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .dot.ev{background:#bf5af2}
+.dot.bingo{background:#ffd60a;box-shadow:0 0 6px rgba(255,214,10,.9);width:7px;height:7px}
 .locbox{border-radius:18px;padding:12px;margin-bottom:14px;border:2px solid var(--line)}
 .locbox.BLUES{border-color:var(--blues);background:rgba(10,132,255,.10)}
 .locbox.VFL{border-color:var(--vfl);background:rgba(255,159,10,.11)}
@@ -211,6 +212,7 @@ header .who{font-size:13px;color:var(--muted)}
           <span><i class="dot open"></i>Offen</span>
           <span><i class="dot meet"></i>KV</span>
           <span><i class="dot ev"></i>Event</span>
+          <span><i class="dot bingo"></i>Bingo</span>
         </div>
       </div>
       <p class="empty" style="text-align:center">Tippe auf einen Tag, um deine Zeiten einzutragen.</p>
@@ -916,7 +918,7 @@ function render() {
     const cls = ['d', d.getMonth() !== cur.getMonth() ? 'out' : '', key === selected ? 'sel' : ''].join(' ');
     cells += `<div class="${cls}" data-day="${key}">
       <span class="n ${key === today ? 'today' : ''}">${d.getDate()}</span>
-      <div class="dots">${locs.map(l => `<i class="dot ${l}"></i>`).join('')}${hasOpen ? '<i class="dot open"></i>' : ''}${meetings.some(m => m.day === key) ? '<i class="dot meet"></i>' : ''}${events.some(v => v.day === key) ? '<i class="dot ev"></i>' : ''}</div>
+      <div class="dots">${locs.map(l => `<i class="dot ${l}"></i>`).join('')}${hasOpen ? '<i class="dot open"></i>' : ''}${meetings.some(m => m.day === key) ? '<i class="dot meet"></i>' : ''}${events.some(v => v.day === key && !/bingo/i.test(v.title || '')) ? '<i class="dot ev"></i>' : ''}${events.some(v => v.day === key && /bingo/i.test(v.title || '')) ? '<i class="dot bingo"></i>' : ''}</div>
     </div>`;
   }
   document.getElementById('grid').innerHTML = cells;
