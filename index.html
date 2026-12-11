@@ -466,7 +466,7 @@ async function loadAll() {
     sb.from('profiles').select('id,name,role').eq('active', true).order('name'),
     sb.from('shifts').select('id,location_id,day,start_time,end_time,open_end,needed,shift_assignments(profile_id,status,profiles(name))').eq('cancelled', false),
     sb.from('availability').select('day,status').eq('profile_id', me.id),
-    sb.from('notifications').select('id,title,body,read_at,created_at,needs_ack,ack_at,ref_id').eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50),
+    sb.from('notifications').select('id,title,body,read_at,created_at,needs_ack,ack_at,ref_id,claim').eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50),
     sb.from('work_logs').select('profile_id,day,location_id,start_time,end_time,open_end,profiles(name)'),
     sb.from('swap_requests').select('id,requester_id,day,location_id,start_time,end_time,requester:profiles!requester_id(name)').eq('status', 'open').order('day'),
     sb.from('meetings').select('id,title,day,start_time').order('day')
@@ -612,9 +612,9 @@ function renderSwaps() {
     }).join('');
 }
 
-async function notify(pids, title, body, needsAck = false) {
+async function notify(pids, title, body, needsAck = false, claim = null) {
   if (!pids.length) return;
-  await sb.from('notifications').insert(pids.map(pid => ({ profile_id: pid, title, body, needs_ack: needsAck })));
+  await sb.from('notifications').insert(pids.map(pid => ({ profile_id: pid, title, body, needs_ack: needsAck, claim })));
 }
 
 // ----- ações -----
@@ -767,8 +767,15 @@ async function makeShifts(key, loc, rows, notifyAll, label, title) {
   const open = rows.filter(r => !r.pid);
   if (open.length && notifyAll) {
     const others = people.filter(p => p.id !== me.id && !chosen.includes(p.id)).map(p => p.id);
-    const times = open.map(r => whenTime(r)).join(', ');
-    await notify(others, `Wir brauchen Leute bei ${loc}`, `${label ? label + ' · ' : ''}Am ${whenDay(key)} · ${times} · ${open.length} Person(en) gesucht`);
+    const groups = {};
+    open.forEach(r => { const k = `${r.start}|${r.end || '04:00'}|${!!r.oe}`; (groups[k] = groups[k] || []).push(r); });
+    for (const g of Object.values(groups)) {
+      const r0 = g[0], n = g.length;
+      const who = n === 1 ? 'eine Person' : `${n} Personen`;
+      const where = loc === 'BLUES' ? 'im BLUES' : 'bei VFL';
+      await notify(others, `Wir brauchen ${who} ${where}`, `${label ? label + ' · ' : ''}${whenTxt(key, { start: r0.start, end: r0.end || '04:00', oe: !!r0.oe })}`, false,
+        { day: key, loc, start: r0.start, end: r0.end || '04:00', oe: !!r0.oe });
+    }
   }
   return true;
 }
@@ -1084,9 +1091,34 @@ function openDay(key) {
   syncAllSlots();
 }
 function notifKind(title) {
-  if (/fällt aus|gesucht|getauscht/i.test(title)) return 'red';
+  if (/fällt aus|gesucht|getauscht|Wir brauchen/i.test(title)) return 'red';
   if (/übernommen|angenommen|bestätigt/i.test(title)) return 'green';
   return '';
+}
+function claimMatches(c) {
+  return openSlots.filter(o => o.day === c.day && o.loc === c.loc && o.start === c.start && o.end === c.end && !!o.oe === !!c.oe && o.free > 0);
+}
+function claimBtnHTML(n) {
+  const c = n.claim;
+  const mineAlready = dayInfo(c.day).some(e => !e.open && e.pid === me.id && e.loc === c.loc && e.start === c.start);
+  if (mineAlready) return '<div style="color:var(--ok);font-weight:700;margin-top:8px">✓ Du bist dabei</div>';
+  if (!claimMatches(c).length) return '<div style="color:var(--muted);margin-top:8px">Alle Plätze sind vergeben.</div>';
+  return `<button class="primary" style="margin-top:10px" data-claimnotif="${n.id}">Ich mach's</button>`;
+}
+async function claimFromNotif(id) {
+  const n = notifs.find(x => x.id === id);
+  if (!n || !n.claim) return;
+  const m = claimMatches(n.claim);
+  if (!m.length) { alert('Dieser Platz ist leider schon vergeben.'); await loadAll(); openNotifs(); return; }
+  const busy = dayInfo(n.claim.day).some(e => !e.open && e.pid === me.id);
+  if (!confirm(busy ? 'Du hast an diesem Tag schon einen Termin. Trotzdem noch eine Schicht übernehmen?' : 'Diese Schicht übernehmen?')) return;
+  const { error } = await sb.rpc('claim_shift', { p_shift: m[0].sid });
+  if (error) {
+    const t = error.message || '';
+    alert(t.includes('shift_full') ? 'Dieser Platz ist leider schon vergeben.' : t.includes('already_in') ? 'Du bist hier schon eingeteilt.' : t);
+  } else toast('Schicht übernommen ✓');
+  await loadAll();
+  openNotifs();
 }
 function openNotifs() {
   const list = notifs.length
@@ -1099,7 +1131,8 @@ function openNotifs() {
       const closedTxt = sw ? ({ accepted: `✅ Übernommen von ${esc(sw.who || 'einem Kollegen')}`, cancelled: 'Der Tausch wurde zurückgezogen.', released: 'Vom Admin freigegeben.' }[sw.st] || 'Nicht mehr offen.') : 'Nicht mehr offen.';
       return `<div class="pill" style="display:block;${bg}">
         <b style="${col ? `color:${col};font-size:17px` : ''}">${esc(ttl)}</b>${n.read_at ? '' : ' <span style="color:var(--accent)">●</span>'}
-        <div class="time" style="color:var(--ink)">${esc(n.body || '').replace(/\b(BLUES|VFL)\b/g, (m) => `<b style="color:${m === 'BLUES' ? '#4da3ff' : '#ffa830'}">${m}</b>`)}</div>
+        <div class="time" style="color:var(--ink);font-size:15px;line-height:1.45;margin-top:4px">${esc(n.body || '').replace(/(Am [^·\n]+? · \d{2}:\d{2}(?:–\d{2}:\d{2})? Uhr(?: bis Ende)?)/, '<span style="display:block;font-size:19px;font-weight:700">$1</span>').replace(/\b(BLUES|VFL)\b/g, (m) => `<b style="color:${m === 'BLUES' ? '#4da3ff' : '#ffa830'}">${m}</b>`)}</div>
+        ${n.claim ? claimBtnHTML(n) : ''}
         ${n.ref_id && /Schichttausch gesucht/.test(n.title) ? (swaps.some(x => x.id === n.ref_id && x.rid !== me.id)
           ? `<button class="primary" style="margin-top:8px" data-takeswap="${n.ref_id}">Übernehmen</button>`
           : `<div style="color:${sw && sw.st === 'accepted' ? '#30d158;font-weight:700' : 'var(--muted)'};margin-top:6px">${closedTxt}</div>`) : ''}
@@ -1137,7 +1170,7 @@ function openYear(y) {
 async function refreshNotifs() {
   if (!me) return;
   const { data } = await sb.from('notifications')
-    .select('id,title,body,read_at,created_at,needs_ack,ack_at,ref_id')
+    .select('id,title,body,read_at,created_at,needs_ack,ack_at,ref_id,claim')
     .eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50);
   const { data: sw } = await sb.from('swap_requests')
     .select('id,requester_id,day,location_id,start_time,end_time,requester:profiles!requester_id(name)')
@@ -1615,6 +1648,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.delmeeting) { deleteMeeting(t.dataset.delmeeting, t.dataset.key); return; }
   if (t.dataset.reqswap) { requestSwap(t.dataset.reqswap); return; }
   if (t.dataset.cancelswap) { cancelSwap(t.dataset.cancelswap, t.dataset.key); return; }
+  if (t.dataset.claimnotif) { claimFromNotif(t.dataset.claimnotif); return; }
   if (t.dataset.takeswap) { takeSwap(t.dataset.takeswap); return; }
   if (t.dataset.releaseswap) { releaseSwap(t.dataset.releaseswap); return; }
   if (t.dataset.savemine) { saveMine(t.dataset.savemine); return; }
