@@ -155,7 +155,6 @@ header .who{font-size:13px;color:var(--muted)}
 <header>
   <h1>BLUES / VFL</h1>
   <span class="who" id="who"></span>
-  <button class="icon" id="refreshBtn" hidden aria-label="Aktualisieren"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
   <button class="icon" id="gear" data-tab="more" hidden aria-label="Einstellungen">⚙️</button>
   <button class="icon" id="bell" hidden aria-label="Benachrichtigungen">🔔<span class="badge" id="badge" hidden></span></button>
   <button id="logout" hidden style="display:none">Abmelden</button>
@@ -435,7 +434,6 @@ async function start(userId) {
   document.getElementById('logout').hidden = false;
   document.getElementById('bell').hidden = false;
   document.getElementById('gear').hidden = false;
-  document.getElementById('refreshBtn').hidden = false;
   document.getElementById('who').textContent = me.name + (isAdmin() ? ' · admin' : '');
   document.getElementById('wk').innerHTML = DAYS.map(d => `<div>${d}</div>`).join('');
   await loadAll();
@@ -1488,7 +1486,7 @@ function nav(dir) {
     const c = card.cloneNode(true);
     c.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
     c.classList.add('flipclone');
-    c.style.cssText = `position:absolute;left:${card.offsetLeft}px;top:${card.offsetTop}px;width:${card.offsetWidth}px;height:${card.offsetHeight}px;margin:0;z-index:${z};pointer-events:none;transform-origin:top center;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 14px 30px rgba(0,0,0,.35)`;
+    c.style.cssText = `position:absolute;left:${card.offsetLeft}px;top:${card.offsetTop}px;width:${card.offsetWidth}px;height:${card.offsetHeight}px;margin:0;z-index:${z};pointer-events:none;transform-origin:${dir === 'next' ? 'right' : 'left'} center;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 14px 30px rgba(0,0,0,.35)`;
     host.appendChild(c);
     return c;
   };
@@ -1503,13 +1501,13 @@ function nav(dir) {
   if (!flip) return;
   const opt = { duration: 560, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' };
   if (dir === 'next') {
-    // a página velha vira-se para cima e revela a nova
+    // a página velha vira-se para a direita e revela a nova
     oldPage.style.zIndex = 2;
-    oldPage.animate([{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(100deg)' }], opt).onfinish = () => oldPage.remove();
+    oldPage.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(100deg)' }], opt).onfinish = () => oldPage.remove();
   } else {
-    // a página nova cai de cima por cima da velha
+    // a página nova vem da esquerda e assenta por cima da velha
     const newPage = mk(2);
-    newPage.animate([{ transform: 'rotateX(100deg)' }, { transform: 'rotateX(0deg)' }], opt).onfinish = () => { newPage.remove(); oldPage.remove(); };
+    newPage.animate([{ transform: 'rotateY(-100deg)' }, { transform: 'rotateY(0deg)' }], opt).onfinish = () => { newPage.remove(); oldPage.remove(); };
   }
 }
 
@@ -1628,16 +1626,30 @@ document.addEventListener('input', e => {
   else if (e.target.closest && e.target.closest('#closingRows')) recalcClosing();
 });
 
-// ----- Botão de atualizar (dados + nova versão da app) -----
+// ----- Puxar para baixo = atualizar (dados + nova versão da app) -----
 (() => {
-  const btn = document.getElementById('refreshBtn');
-  let busy = false;
-  btn.addEventListener('click', async () => {
-    if (busy) return; busy = true;
-    btn.classList.add('spin');
-    try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (_) {}
-    // recarrega a página saltando a cache => apanha a versão mais recente
-    location.replace(location.pathname + '?v=' + Date.now());
+  const wrap = document.querySelector('.wrap'), box = document.getElementById('ptr'), txt = document.getElementById('ptrTxt');
+  let y0 = null, d = 0, busy = false;
+  const sheetOpen = () => !document.getElementById('sheet').hidden;
+  wrap.addEventListener('touchstart', e => { y0 = (!busy && wrap.scrollTop <= 0 && !sheetOpen()) ? e.touches[0].clientY : null; d = 0; }, { passive: true });
+  wrap.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    d = e.touches[0].clientY - y0;
+    if (d > 0) {
+      box.style.visibility = 'visible'; box.style.transition = 'none';
+      box.style.transform = `translateY(${Math.min(d, 110) - 60}px)`;
+      txt.textContent = d > 80 ? '↑ Loslassen zum Aktualisieren' : '↓ Zum Aktualisieren ziehen';
+    }
+  }, { passive: true });
+  wrap.addEventListener('touchend', async () => {
+    if (y0 === null) return;
+    y0 = null; box.style.transition = '';
+    if (d > 80) {
+      busy = true; box.style.transform = 'translateY(0)'; txt.textContent = 'Aktualisiere …';
+      try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (_) {}
+      // recarrega a página saltando a cache => apanha a versão mais recente
+      location.replace(location.pathname + '?v=' + Date.now());
+    } else { box.style.transform = 'translateY(-60px)'; box.style.visibility = 'hidden'; }
   });
 })();
 
@@ -1689,9 +1701,9 @@ document.addEventListener('input', e => {
   });
 })();
 
-// ----- Wischen im Kalender: hoch = nächster Monat, runter = voriger Monat -----
+// ----- Wischen im Kalender: nach rechts = nächster Monat, nach links = voriger Monat -----
 (function () {
-  const area = document.querySelector('#tab-cal .card');
+  const area = document.getElementById('tab-cal');
   if (!area) return;
   let x0 = 0, y0 = 0, on = false;
   area.addEventListener('touchstart', e => {
@@ -1701,9 +1713,9 @@ document.addEventListener('input', e => {
   area.addEventListener('touchend', e => {
     if (!on) return; on = false;
     const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
-    if (Math.abs(dy) < 35 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
     if (!document.getElementById('sheet').hidden) return;
-    nav(dy > 0 ? 'prev' : 'next');
+    nav(dx > 0 ? 'next' : 'prev');
   }, { passive: true });
 })();
 
