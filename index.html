@@ -88,6 +88,8 @@ header .who{font-size:13px;color:var(--muted)}
 .calhead .nav button{padding:8px 12px;box-shadow:none;background:var(--soft)}
 
 .wk{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px}
+#app:not([hidden]){min-height:100%;display:flex;flex-direction:column}
+#tab-cal:not([hidden]){flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:28px}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px}
 .d{aspect-ratio:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:12px;cursor:pointer;font-size:15px;font-weight:500;-webkit-tap-highlight-color:transparent}
 .d.out{color:var(--muted);opacity:.4}
@@ -1442,6 +1444,13 @@ function nav(dir) {
     cur = new Date(cur.getFullYear(), cur.getMonth() + (dir === 'next' ? 1 : -1), 1);
   }
   render();
+  if (dir === 'next' || dir === 'prev') {
+    const off = dir === 'next' ? 34 : -34;
+    ['grid', 'title'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && el.animate) el.animate([{ transform: `translateY(${off}px)`, opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    });
+  }
 }
 
 // ----- eventos -----
