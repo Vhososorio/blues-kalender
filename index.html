@@ -261,6 +261,13 @@ let swaps = [];           // pedidos de troca abertos
 let events = [];          // Veranstaltung (texto livre): [{ id, day, title }]
 let dayTab = 'who';
 let evLoc = null;
+let swapStatus = {};      // estado dos pedidos de troca referidos nos avisos
+async function loadSwapStatus() {
+  const ids = notifs.map(n => n.ref_id).filter(Boolean);
+  if (!ids.length) return;
+  const { data } = await sb.from('swap_requests').select('id,status').in('id', ids);
+  swapStatus = Object.fromEntries((data || []).map(r => [r.id, r.status]));
+}
 let shiftTitles = {};     // só admin: { shift_id: nome opcional }
 let openSlots = [];       // lugares livres visíveis ao trabalhador: [{ sid, day, loc, start, end, free }]
 let eventTitles = [];     // nomes guardados: [{ id, title, last_used }]
@@ -463,6 +470,7 @@ async function loadAll() {
   }));
   myAvail = Object.fromEntries((av.data || []).map(r => [r.day, r.status]));
   notifs = nt.data || [];
+  await loadSwapStatus();
   events = ev.data || [];
   eventTitles = et.data || [];
   shiftTitles = Object.fromEntries((stt.data || []).map(r => [r.shift_id, r.title]));
@@ -970,7 +978,7 @@ function openNotifs() {
         <div class="time">${new Date(n.created_at).toLocaleString('de-DE')}</div>
         ${n.ref_id && n.title === 'Schichttausch gesucht' ? (swaps.some(x => x.id === n.ref_id && x.rid !== me.id)
           ? `<button class="primary" style="margin-top:8px" data-takeswap="${n.ref_id}">Übernehmen</button>`
-          : '<div style="color:var(--muted);margin-top:6px">Schon vergeben oder zurückgezogen.</div>') : ''}
+          : `<div style="color:var(--muted);margin-top:6px">${{ accepted: 'Schon von einem Kollegen übernommen.', cancelled: 'Der Tausch wurde zurückgezogen.', released: 'Vom Admin freigegeben.' }[swapStatus[n.ref_id]] || 'Nicht mehr offen.'}</div>`) : ''}
         ${n.needs_ack ? (n.ack_at ? '<div style="color:var(--ok);font-weight:700;margin-top:6px">✓ Bestätigt</div>'
           : `<button class="primary" style="margin-top:8px" data-ack="${n.id}">Bestätigen</button>`) : ''}</div>`).join('')
     : '<div class="empty">Keine Benachrichtigungen.</div>';
@@ -1009,7 +1017,7 @@ async function refreshNotifs() {
     .select('id,requester_id,day,location_id,start_time,end_time,requester:profiles!requester_id(name)')
     .eq('status', 'open').order('day');
   if (sw) swaps = mapSwaps(sw);
-  if (data) { notifs = data; }
+  if (data) { notifs = data; await loadSwapStatus(); }
   render();
 }
 setInterval(() => { if (!document.hidden) refreshNotifs(); }, 30000);
