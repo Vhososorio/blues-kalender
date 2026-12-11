@@ -431,6 +431,7 @@ async function start(userId) {
   document.getElementById('who').textContent = me.name + (isAdmin() ? ' · admin' : '');
   document.getElementById('wk').innerHTML = DAYS.map(d => `<div>${d}</div>`).join('');
   await loadAll();
+  if (window.calAutoSync) window.calAutoSync();
   document.getElementById('evDay').value = iso(new Date());
   document.getElementById('evNeeded').innerHTML = [...Array(26).keys()].map(n => `<option value="${n}">${n}</option>`).join('');
   syncSlots('evNeeded', 'evSlotRows');
@@ -1579,6 +1580,22 @@ document.addEventListener('input', e => {
   if (!urlEl) return;
   urlEl.value = localStorage.getItem('calUrl') || '';
   let found = [];
+  // Automatisch beim Öffnen / Herunterziehen: neue Termine importieren
+  window.calAutoSync = async () => {
+    const url = (localStorage.getItem('calUrl') || '').trim();
+    if (!url || !me) return;
+    try {
+      const { data, error } = await sb.functions.invoke('sync-calendar', { body: { url } });
+      if (error || !data || data.error) return;
+      const mine = new Set(logs.filter(l => l.pid === me.id).map(l => l.day));
+      const rows = (data.events || []).filter(f => !mine.has(f.day)).map(f => ({ profile_id: me.id, day: f.day, location_id: f.loc, start_time: f.start, end_time: '04:00', open_end: true }));
+      if (!rows.length) return;
+      const { error: e2 } = await sb.from('work_logs').upsert(rows, { onConflict: 'profile_id,day' });
+      if (e2) return;
+      await loadAll();
+      toast(rows.length + ' neue(r) Termin(e) aus dem Kalender ✓');
+    } catch (e) {}
+  };
   btn.addEventListener('click', async () => {
     const url = urlEl.value.trim();
     if (!url) { res.innerHTML = '<div class="empty">Bitte Link einfügen.</div>'; return; }
