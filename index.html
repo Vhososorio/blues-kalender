@@ -216,7 +216,6 @@ header .who{font-size:13px;color:var(--muted)}
       <p class="empty" style="text-align:center">Tippe auf einen Tag, um deine Zeiten einzutragen.</p>
     </div>
     <div class="tab" id="tab-plan" hidden>
-      <div id="swapBox" class="card" style="margin-bottom:14px" hidden></div>
       <div class="card" id="planBox"></div>
     </div>
     <div class="tab" id="tab-event" hidden>
@@ -240,7 +239,7 @@ header .who{font-size:13px;color:var(--muted)}
       </div>
       <div class="card" style="margin-top:14px" id="evList"></div>
     </div>
-    <div class="tab" id="tab-open" hidden><div class="card" id="openBox"></div></div>
+    <div class="tab" id="tab-open" hidden><div id="swapBox" class="card" style="margin-bottom:14px" hidden></div><div class="card" id="openBox"></div></div>
     <div class="tab" id="tab-closing" hidden><div class="card" id="closeBox"></div></div>
     <div class="tab" id="tab-more" hidden>
       <div id="pushBox" class="card" hidden></div>
@@ -619,7 +618,7 @@ function renderSwaps() {
   const box = document.getElementById('swapBox');
   if (!swaps.length) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
-  box.innerHTML = `<h3 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)">Offene Tauschanfragen</h3>` +
+  box.innerHTML = `<h3 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)">Schichttausch gesucht</h3>` +
     swaps.map(s => {
       const mineReq = s.rid === me.id;
       const d = parseKey(s.day).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' });
@@ -628,7 +627,7 @@ function renderSwaps() {
         <div style="display:flex;flex-direction:column;gap:6px;align-items:stretch">
         ${mineReq
           ? `<button class="danger" style="width:auto;padding:8px 12px;white-space:nowrap" data-cancelswap="${s.id}">Zurückziehen</button>`
-          : `<button class="ghost" style="width:auto;padding:8px 12px;white-space:nowrap" data-takeswap="${s.id}">Übernehmen</button>`}
+          : (busyOn(s.day) ? `<button class="ghost" style="width:auto;padding:8px 12px;white-space:nowrap;opacity:.55" disabled>Du bist schon eingeteilt</button>` : `<button class="primary" style="width:auto;padding:8px 12px;white-space:nowrap;background:#30d158;color:#04210d" data-takeswap="${s.id}">Übernehmen</button>`)}
         ${isAdmin() ? `<button class="danger" style="width:auto;padding:8px 12px;white-space:nowrap" data-releaseswap="${s.id}">Freigeben</button>` : ''}</div></div>`;
     }).join('');
 }
@@ -1573,7 +1572,7 @@ function renderTabbar() {
   const swapN = swaps.filter(s => s.rid !== me.id).length;
   const openN = openSlots.reduce((a, o) => a + o.free, 0);
   bar.innerHTML = tabList().map(([k, ic, lb]) => {
-    const n = k === 'plan' ? swapN : k === 'open' ? openN : 0;
+    const n = k === 'open' ? openN + swapN : 0;
     return `<button data-tab="${k}" class="${k === curTab ? 'on' : ''}"><span class="ti">${TABICON[k] || ''}${n ? `<i class="bdg">${n}</i>` : ''}</span>${lb}</button>`;
   }).join('');
 }
@@ -1632,7 +1631,7 @@ function renderOpen() {
   const today = iso(new Date());
   const keep = openSlots.filter(o => o.day >= today);
   box.innerHTML = `<p class="hint">Freie Schichten. Tippe auf „Übernehmen“, dann gehört die Schicht dir.</p>` +
-    (keep.length ? openRowsHTML() : '<div class="empty">Zurzeit sind keine Schichten offen.</div>');
+    (keep.length ? openRowsHTML() : (swaps.length ? '' : '<div class="empty">Zurzeit sind keine Schichten offen.</div>'));
 }
 
 // Tagesabschluss (admin): escolher um dia e abrir o fim do dia
