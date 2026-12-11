@@ -888,7 +888,7 @@ function dayHTML(key) {
   const av = myAvail[key];
   const admin = isAdmin();
   const tabs = [];
-  tabs.push(['create', 'Termin']);
+  tabs.push(['create', 'Neuer Termin']);
   tabs.push(['who', 'Wer arbeitet']);
   if (admin && (parseKey(key).getDay() === 6 || meetings.some(m => m.day === key))) tabs.push(['meet', 'KV']);
   if (admin) tabs.push(['shifts', 'Schichten']);
