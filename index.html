@@ -45,14 +45,14 @@ input[type=time],input[type=date],input[type=number],select{-webkit-appearance:n
 .dtabs button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .dot.ev{background:#ff375f}
 .locbox{border-radius:18px;padding:12px;margin-bottom:14px;border:2px solid var(--line)}
-.locbox.BLUES{border-color:var(--blues);background:rgba(10,132,255,.26)}
-.locbox.VFL{border-color:var(--vfl);background:rgba(255,159,10,.28)}
+.locbox.BLUES{border-color:var(--blues);background:rgba(10,132,255,.10)}
+.locbox.VFL{border-color:var(--vfl);background:rgba(255,159,10,.11)}
 .lochead{display:inline-block;color:#fff;font-weight:800;font-size:18px;letter-spacing:.5px;padding:6px 16px;border-radius:12px;margin-bottom:10px}
 .locbox.BLUES .lochead{background:var(--blues)}
 .locbox.VFL .lochead{background:var(--vfl)}
 .locbox .slot{border-left:6px solid var(--line)}
-.locbox.BLUES .slot{border-left-color:var(--blues);background:rgba(10,132,255,.22)!important}
-.locbox.VFL .slot{border-left-color:var(--vfl);background:rgba(255,159,10,.24)!important}
+.locbox.BLUES .slot{border-left-color:var(--blues);background:rgba(10,132,255,.12)!important}
+.locbox.VFL .slot{border-left-color:var(--vfl);background:rgba(255,159,10,.13)!important}
 #toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:700;font-size:16px;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:90%;text-align:center}
 .dtabs button{font-size:14px!important;padding:12px 2px!important;white-space:nowrap}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -218,9 +218,9 @@ header .who{font-size:13px;color:var(--muted)}
       <div class="card" style="margin-top:14px" id="evList"></div>
     </div>
     <div class="tab" id="tab-open" hidden><div class="card" id="openBox"></div></div>
+    <div class="tab" id="tab-kv" hidden><div class="card" id="kvBox"></div></div>
     <div class="tab" id="tab-closing" hidden><div class="card" id="closeBox"></div></div>
     <div class="tab" id="tab-more" hidden>
-      <div class="card" id="adminBox" style="margin-bottom:14px" hidden></div>
       <div id="pushBox" class="card" hidden></div>
       <div class="card" style="margin-top:14px"><button class="primary" id="logout2">Abmelden</button></div>
     </div>
@@ -473,8 +473,8 @@ async function loadAll() {
 }
 
 // ----- Kellnerversammlung (reunião de turnos) -----
-async function createMeeting(key) {
-  const time = document.getElementById('mTime').value;
+async function createMeeting(key, timeId = 'mTime') {
+  const time = document.getElementById(timeId).value;
   if (!time) { alert('Bitte Uhrzeit eintragen.'); return; }
   const { error } = await sb.from('meetings').insert({ day: key, start_time: time, created_by: me.id });
   if (error) { alert(error.message); return; }
@@ -483,7 +483,7 @@ async function createMeeting(key) {
   await notify(others, 'Neue Kellnerversammlung',
     `${dayTxt} um ${time} Uhr. Einen Tag vorher bekommst du eine Erinnerung.`);
   await loadAll();
-  openDay(key);
+  if (timeId === 'mTime') openDay(key);
   toast(`Versammlung angelegt ✓ ${others.length} Personen benachrichtigt`);
 }
 
@@ -492,7 +492,7 @@ async function deleteMeeting(id, key) {
   const { error } = await sb.from('meetings').delete().eq('id', id);
   if (error) { alert(error.message); return; }
   await loadAll();
-  openDay(key);
+  if (key) openDay(key);
 }
 
 function mapSwaps(rows) {
@@ -753,6 +753,15 @@ async function claimShift(id, key) {
   if (!error) toast('Schicht übernommen ✓');
 }
 
+async function deleteAllNotifs() {
+  const open = notifs.filter(n => n.needs_ack && !n.ack_at).length;
+  if (!confirm('Alle Benachrichtigungen löschen?' + (open ? `\n(${open} noch nicht bestätigte bleiben erhalten.)` : ''))) return;
+  const { error } = await sb.from('notifications').delete().eq('profile_id', me.id).or('needs_ack.eq.false,ack_at.not.is.null');
+  if (error) { alert(error.message); return; }
+  await loadAll();
+  closeSheet();
+  toast('Benachrichtigungen gelöscht ✓');
+}
 async function markAllRead() {
   await sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('profile_id', me.id).eq('needs_ack', false).is('read_at', null);
   await loadAll();
@@ -823,10 +832,12 @@ function dayHTML(key) {
   const mine = logs.find(l => l.day === key && l.pid === me.id);
   const av = myAvail[key];
   const admin = isAdmin();
-  const tabs = [['who', 'Wer arbeitet']];
-  if (admin) { tabs.push(['create', 'Erstellen']); tabs.push(['meet', 'Versammlung']); }
+  const tabs = [];
+  if (admin) tabs.push(['create', 'Erstellen']);
+  tabs.push(['who', 'Wer arbeitet']);
+  if (admin) tabs.push(['meet', 'KV']);
   tabs.push(['swap', 'Tauschen']);
-  if (!tabs.some(t => t[0] === dayTab)) dayTab = 'who';
+  if (!tabs.some(t => t[0] === dayTab)) dayTab = admin ? 'create' : 'who';
 
   let h = `<div class="grab"></div>
     <h2 class="sh-title">${esc(cap(d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })))}</h2>
@@ -876,7 +887,7 @@ function dayHTML(key) {
           ${shiftTitles[s.id] ? `<div style="font-weight:700;margin:2px 0 4px">${esc(shiftTitles[s.id])}</div>` : ''}
           ${s.people.map(p => `<div class="prow"><span><b>${esc(p.name)}</b></span>
             <button class="danger" data-unassign="${s.id}" data-pid="${p.pid}" data-key="${key}">Entfernen</button></div>`).join('')}
-          ${notIn.length ? `<div class="prow"><select id="as-${s.id}" style="flex:1"><option value="">Person wählen …</option>${[...notIn].sort((a, b) => (b.id === me.id) - (a.id === me.id)).map(p => `<option value="${p.id}">${esc(p.name)}${p.id === me.id ? ' (ich)' : ''}</option>`).join('')}</select>
+          ${notIn.length && s.people.length < s.needed ? `<div class="prow"><select id="as-${s.id}" style="flex:1"><option value="">Person wählen …</option>${[...notIn].sort((a, b) => (b.id === me.id) - (a.id === me.id)).map(p => `<option value="${p.id}">${esc(p.name)}${p.id === me.id ? ' (ich)' : ''}</option>`).join('')}</select>
             <button class="ghost" data-assign="${s.id}" data-key="${key}">Hinzufügen</button></div>` : ''}
           <div style="text-align:right;margin-top:4px"><button class="danger" data-cancel="${s.id}" data-key="${key}">Schicht absagen</button></div>
         </div>`;
@@ -895,7 +906,7 @@ function dayHTML(key) {
         <button class="primary" data-create="${key}">Schicht erstellen</button>
       </div>
     </div></div>`;
-    if (list) h += `<div class="section"><h3>Schichten an diesem Tag</h3>${list}</div>`;
+    if (list) h += `<div class="section" style="margin-top:26px;padding-top:18px;border-top:2px solid var(--line)"><h3>Schichten an diesem Tag</h3>${list}</div>`;
   }
 
   // ----- Aba (só admin): Versammlung -----
@@ -938,7 +949,7 @@ function closeSheet() {
 }
 function openDay(key) {
   const keep = openedDay === key && !document.getElementById('sheet').hidden;
-  if (!keep) dayTab = 'who';
+  if (!keep) dayTab = isAdmin() ? 'create' : 'who';
   openedDay = key;
   selected = key;
   formLoc = (logs.find(l => l.day === key && l.pid === me.id) || {}).loc || formLoc;
@@ -960,7 +971,8 @@ function openNotifs() {
           : `<button class="primary" style="margin-top:8px" data-ack="${n.id}">Bestätigen</button>`) : ''}</div>`).join('')
     : '<div class="empty">Keine Benachrichtigungen.</div>';
   openSheet(`<div class="grab"></div><h2 class="sh-title">Benachrichtigungen</h2><div class="section">${list}</div>
-    <button class="primary" style="margin-top:14px" data-markread="1">Alle als gelesen markieren</button>`);
+    <button class="primary" style="margin-top:14px" data-markread="1">Alle als gelesen markieren</button>
+    ${notifs.length ? '<button class="danger" style="margin-top:10px;width:100%" data-delnotifs="1">Alle Benachrichtigungen löschen</button>' : ''}`);
 }
 
 // Escolher mês/ano: toca no título do calendário
@@ -1273,7 +1285,7 @@ let curTab = 'cal';
 function tabList() {
   const t = [['cal', '📅', 'Kalender'], ['plan', '🗓️', 'Meine Schicht']];
   t.push(['open', '🔓', 'Schicht offen']);
-  if (isAdmin()) { t.unshift(['event', '🎤', 'Veranstaltung']); t.splice(2, 0, ['closing', '🧾', 'Tagesabschluss']); }
+  if (isAdmin()) { t.unshift(['event', '🎤', 'Veranstaltung']); t.splice(2, 0, ['kv', '🤝', 'KV'], ['closing', '🧾', 'Tagesabschluss']); }
   return t;
 }
 function renderTabbar() {
@@ -1287,7 +1299,7 @@ function renderTabbar() {
 function showTab(k) {
   if (k !== 'more' && !tabList().some(t => t[0] === k)) k = 'cal';
   curTab = k;
-  ['event', 'cal', 'closing', 'plan', 'open', 'more'].forEach(n => { document.getElementById('tab-' + n).hidden = n !== k; });
+  ['event', 'cal', 'kv', 'closing', 'plan', 'open', 'more'].forEach(n => { document.getElementById('tab-' + n).hidden = n !== k; });
   document.querySelector('.wrap').scrollTop = 0;
   renderTabbar();
 }
@@ -1345,14 +1357,20 @@ function renderClosing() {
 
 // Verwaltung (admin): vagas abertas, fim do dia e reuniões
 function renderAdmin() {
-  const box = document.getElementById('adminBox');
-  if (!me || !isAdmin()) { box.innerHTML = ''; box.hidden = true; return; }
-  box.hidden = false;
+  const box = document.getElementById('kvBox');
+  if (!me || !isAdmin()) { box.innerHTML = ''; return; }
   const today = iso(new Date());
   const metUp = meetings.filter(m => m.day >= today).sort((a, b) => a.day.localeCompare(b.day));
-  box.innerHTML = `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink)">Kommende Kellnerversammlungen</h3>` +
-    (metUp.length ? metUp.map(m => `<div class="prow2" data-day="${m.day}" style="cursor:pointer"><span class="grow"><b>${esc(fmtDay(m.day))}</b></span><span class="time" style="color:var(--muted)">${m.time} Uhr</span></div>`).join('') : '<div class="empty">Keine geplant.</div>') +
-    `<p class="hint" style="margin-top:10px">Neue Versammlung: im Kalender einen Tag antippen → Versammlung.</p>`;
+  const keepDay = (document.getElementById('kvDay') || {}).value || today;
+  const keepTime = (document.getElementById('kvTime') || {}).value || '13:30';
+  box.innerHTML = `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink)">Neue KV (Kellnerversammlung)</h3>
+    <div class="stack">
+      <label>Datum<input type="date" id="kvDay" value="${keepDay}"></label>
+      <label>Uhrzeit<input type="time" id="kvTime" value="${keepTime}"></label>
+      <button class="primary" data-kvcreate="1">KV anlegen</button>
+    </div>
+    <h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink);margin-top:22px;padding-top:16px;border-top:1px solid var(--line)">Kommende KV</h3>` +
+    (metUp.length ? metUp.map(m => `<div class="prow2" style="background:rgba(48,209,88,.14);border:1px solid rgba(48,209,88,.4)"><span class="tag" style="background:#30d158;color:#04210d">KV</span><span class="grow"><b>${esc(fmtDay(m.day))}</b><br><span style="color:var(--muted)">${m.time} Uhr</span></span><button class="danger" data-delmeeting="${m.id}" data-key="">Löschen</button></div>`).join('') : '<div class="empty">Keine KV geplant.</div>');
 }
 
 function nav(dir) {
@@ -1427,6 +1445,7 @@ document.addEventListener('click', async e => {
   }
   if (t.dataset.enablepush) { enablePush(); return; }
   if (t.dataset.createmeeting) { createMeeting(t.dataset.createmeeting); return; }
+  if (t.dataset.kvcreate) { const k = document.getElementById('kvDay').value; if (!k) { alert('Bitte Datum wählen.'); return; } createMeeting(k, 'kvTime'); return; }
   if (t.dataset.delmeeting) { deleteMeeting(t.dataset.delmeeting, t.dataset.key); return; }
   if (t.dataset.reqswap) { requestSwap(t.dataset.reqswap); return; }
   if (t.dataset.cancelswap) { cancelSwap(t.dataset.cancelswap, t.dataset.key); return; }
@@ -1440,6 +1459,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.unassign) { unassign(t.dataset.unassign, t.dataset.pid, t.dataset.key); return; }
   if (t.dataset.assign) { assignTo(t.dataset.assign, t.dataset.key); return; }
   if (t.dataset.markread) { markAllRead(); return; }
+  if (t.dataset.delnotifs) { deleteAllNotifs(); return; }
   if (t.dataset.day) { openDay(t.dataset.day); return; }
 });
 
