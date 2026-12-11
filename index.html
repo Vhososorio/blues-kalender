@@ -422,7 +422,7 @@ async function loadAll() {
     sb.from('profiles').select('id,name').eq('active', true).order('name'),
     sb.from('shifts').select('id,location_id,day,start_time,end_time,needed,shift_assignments(profile_id,status,profiles(name))').eq('cancelled', false),
     sb.from('availability').select('day,status').eq('profile_id', me.id),
-    sb.from('notifications').select('id,title,body,read_at,created_at,needs_ack,ack_at').eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50),
+    sb.from('notifications').select('id,title,body,read_at,created_at,needs_ack,ack_at,ref_id').eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50),
     sb.from('work_logs').select('profile_id,day,location_id,start_time,end_time,profiles(name)'),
     sb.from('swap_requests').select('id,requester_id,day,location_id,start_time,end_time,requester:profiles!requester_id(name)').eq('status', 'open').order('day'),
     sb.from('meetings').select('id,title,day,start_time').order('day')
@@ -843,6 +843,14 @@ function dayHTML(key) {
           <span class="time">${e.start}–${e.end}</span></div>`).join('')
       : `<div class="empty">${admin ? 'An diesem Tag arbeitet noch niemand.' : 'An diesem Tag hast du keine Schicht.'}</div>`;
     h += `</div>`;
+    const openHere = list.filter(e => e.open && e.sid);
+    if (openHere.length) {
+      h += `<div class="section"><h3>Offene Schichten</h3>`;
+      h += openHere.map(e => `<div class="pill"><span class="tag ${e.loc}">${e.loc}</span>
+        <span class="pn">${shiftTitles[e.sid] ? esc(shiftTitles[e.sid]) + '<br>' : ''}<span style="font-weight:400;color:var(--muted)">${e.start}–${e.end}</span></span>
+        <button class="primary" style="width:auto" data-claim="${e.sid}" data-key="${key}">Übernehmen</button></div>`).join('');
+      h += `</div>`;
+    }
   }
 
   // ----- Aba 2 (só admin): Erstellen -----
@@ -938,6 +946,9 @@ function openNotifs() {
         <b>${esc(n.title)}</b>${n.read_at ? '' : ' <span style="color:var(--accent)">●</span>'}
         <div class="time">${esc(n.body || '')}</div>
         <div class="time">${new Date(n.created_at).toLocaleString('de-DE')}</div>
+        ${n.ref_id && n.title === 'Schichttausch gesucht' ? (swaps.some(x => x.id === n.ref_id && x.rid !== me.id)
+          ? `<button class="primary" style="margin-top:8px" data-takeswap="${n.ref_id}">Übernehmen</button>`
+          : '<div style="color:var(--muted);margin-top:6px">Schon vergeben oder zurückgezogen.</div>') : ''}
         ${n.needs_ack ? (n.ack_at ? '<div style="color:var(--ok);font-weight:700;margin-top:6px">✓ Bestätigt</div>'
           : `<button class="primary" style="margin-top:8px" data-ack="${n.id}">Bestätigen</button>`) : ''}</div>`).join('')
     : '<div class="empty">Keine Benachrichtigungen.</div>';
@@ -969,7 +980,7 @@ function openYear(y) {
 async function refreshNotifs() {
   if (!me) return;
   const { data } = await sb.from('notifications')
-    .select('id,title,body,read_at,created_at,needs_ack,ack_at')
+    .select('id,title,body,read_at,created_at,needs_ack,ack_at,ref_id')
     .eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50);
   const { data: sw } = await sb.from('swap_requests')
     .select('id,requester_id,day,location_id,start_time,end_time,requester:profiles!requester_id(name)')
