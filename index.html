@@ -222,6 +222,13 @@ header .who{font-size:13px;color:var(--muted)}
     <div class="tab" id="tab-closing" hidden><div class="card" id="closeBox"></div></div>
     <div class="tab" id="tab-more" hidden>
       <div id="pushBox" class="card" hidden></div>
+      <div class="card" style="margin-top:14px" id="calBox">
+        <h3 style="margin:0 0 6px">Kalender-Import (Test)</h3>
+        <p class="hint">Füge den Link deines privaten Kalenders ein (iCloud, Google oder Outlook). Termine mit „Blues“ oder „VFL“ im Titel werden gefunden.</p>
+        <input type="url" id="calUrl" placeholder="https://… oder webcal://…" autocomplete="off">
+        <button class="primary" id="calSearch" style="margin-top:10px">Termine suchen</button>
+        <div id="calRes" style="margin-top:12px"></div>
+      </div>
       <div class="card" style="margin-top:14px"><button class="primary" id="logout2">Abmelden</button></div>
     </div>
   </section>
@@ -1562,6 +1569,38 @@ document.addEventListener('input', e => {
       // recarrega a página saltando a cache => apanha a versão mais recente
       location.replace(location.pathname + '?v=' + Date.now());
     } else { box.style.transform = 'translateY(-60px)'; box.style.visibility = 'hidden'; }
+  });
+})();
+
+// ----- Kalender-Import (Test) -----
+(function () {
+  const urlEl = document.getElementById('calUrl'), res = document.getElementById('calRes'), btn = document.getElementById('calSearch');
+  if (!urlEl) return;
+  urlEl.value = localStorage.getItem('calUrl') || '';
+  let found = [];
+  btn.addEventListener('click', async () => {
+    const url = urlEl.value.trim();
+    if (!url) { res.innerHTML = '<div class="empty">Bitte Link einfügen.</div>'; return; }
+    localStorage.setItem('calUrl', url);
+    res.innerHTML = '<div class="empty">Suche …</div>';
+    const { data, error } = await sb.functions.invoke('sync-calendar', { body: { url } });
+    let msg = error ? 'Fehler beim Lesen.' : (data && data.error);
+    if (error && error.context && error.context.json) { try { const j = await error.context.json(); if (j.error) msg = j.error; } catch (e) {} }
+    if (msg) { res.innerHTML = `<div class="empty" style="color:var(--danger)">${esc(msg)}</div>`; return; }
+    found = data.events || [];
+    if (!found.length) { res.innerHTML = '<div class="empty">Keine Termine mit „Blues“ oder „VFL“ gefunden.' + (data.skippedRepeat ? ' (Wiederkehrende Termine werden übersprungen.)' : '') + '</div>'; return; }
+    res.innerHTML = found.map(f => `<div class="pill"><span class="tag ${f.loc}">${f.loc}</span><span class="pn"><b>${esc(fmtDay(f.day))}</b><br><span style="font-weight:400;color:var(--muted)">${f.start}–${f.end}</span></span></div>`).join('')
+      + (data.skippedRepeat ? `<p class="hint">${data.skippedRepeat} wiederkehrende(r) Termin(e) übersprungen.</p>` : '')
+      + '<button class="primary" id="calImport" style="margin-top:10px">Diese Termine importieren</button>';
+    document.getElementById('calImport').addEventListener('click', async () => {
+      const mine = new Set(logs.filter(l => l.pid === me.id).map(l => l.day));
+      const rows = found.filter(f => !mine.has(f.day)).map(f => ({ profile_id: me.id, day: f.day, location_id: f.loc, start_time: f.start, end_time: f.end }));
+      if (!rows.length) { toast('Alle Tage haben schon einen Eintrag'); return; }
+      const { error: e2 } = await sb.from('work_logs').upsert(rows, { onConflict: 'profile_id,day' });
+      if (e2) { toast('Fehler: ' + e2.message); return; }
+      await loadAll();
+      toast(rows.length + ' Termin(e) importiert ✓');
+    });
   });
 })();
 </script>
