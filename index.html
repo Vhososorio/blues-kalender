@@ -1273,6 +1273,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 
 // ----- Tagesabschluss (fim do dia): horas reais e valor a pagar — só para admins -----
 const DEFAULT_RATE = 14; // € por hora (por defeito; pode ser mudado por pessoa)
+const rateFor = name => /^(vitor|dani)\b/i.test((name || '').trim()) ? 15.5 : DEFAULT_RATE;
 const EUR = n => n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 const HRS = n => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -1314,40 +1315,43 @@ function recalcClosing() {
   if (tot) tot.textContent = `Gesamt: ${HRS(th)} Std. · ${EUR(tp)}`;
 }
 
-async function openClosing(key) {
+async function openClosing(key, loc) {
+  if (!loc) loc = 'BLUES';
   const { data, error } = await sb.from('final_hours')
     .select('profile_id,location_id,start_time,end_time,hourly_rate').eq('day', key);
   if (error) { alert(error.message); return; }
   const gf = await sb.from('guest_final_hours').select('guest_id,name,location_id,start_time,end_time,hourly_rate').eq('day', key);
   const guestSaved = (gf.data || []).map(r => ({ pid: 'g:' + r.guest_id, name: capN(r.name), loc: r.location_id, start: r.start_time.slice(0, 5), end: r.end_time.slice(0, 5), rate: Number(r.hourly_rate) }));
-  const rows = ((data && data.length) || guestSaved.length)
-    ? (data || []).map(r => ({
+  const savedHere = (data || []).filter(r => r.location_id === loc);
+  const guestHere = guestSaved.filter(r => r.loc === loc);
+  const rows = (savedHere.length || guestHere.length)
+    ? savedHere.map(r => ({
         pid: r.profile_id,
         name: (people.find(p => p.id === r.profile_id) || {}).name || '?',
         loc: r.location_id,
         start: r.start_time.slice(0, 5),
         end: r.end_time.slice(0, 5),
         rate: Number(r.hourly_rate)
-      })).concat(guestSaved)
+      })).concat(guestHere)
     // ainda sem abrir o fim do dia: sugere quem estava escalado ou registou horas
-    : dayInfo(key).filter(e => !e.open && e.pid).map(e => ({
-        pid: e.pid, name: e.name, loc: e.loc, start: e.start, end: '', rate: DEFAULT_RATE
+    : dayInfo(key).filter(e => !e.open && e.pid && e.loc === loc).map(e => ({
+        pid: e.pid, name: e.name, loc: e.loc, start: e.start, end: '', rate: rateFor(e.name)
       }));
   const title = cap(parseKey(key).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }));
   openSheet(`<div class="grab"></div>
     <button class="ghost" data-backday="${key}" style="padding:0 0 8px">‹ Zurück zum Tag</button>
-    <h2 class="sh-title">Tagesabschluss</h2>
+    <h2 class="sh-title">Tagesabschluss <span class="tag ${loc}" style="vertical-align:middle">${loc}</span></h2>
     <div class="sub">${esc(title)} — echte Zeiten eintragen, die Stunden und der Betrag werden automatisch berechnet.</div>
     <div id="closingRows" class="stack">${rows.map(closingRowHTML).join('')}</div>
     <div class="section"><h3>Person hinzufügen</h3>
       <div class="row2">
         <select id="cAddPerson">${people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
-        <select id="cAddLoc">${LOCS.map(l => `<option>${l}</option>`).join('')}</select>
+        <input type="hidden" id="cAddLoc" value="${loc}">
       </div>
       <button style="width:100%;margin-top:8px" data-addcrow="1">Hinzufügen</button>
     </div>
     <div id="cTotal" style="font-weight:700;font-size:17px;margin:18px 0 10px"></div>
-    <button class="primary" data-saveclosing="${key}">Abschluss speichern</button>
+    <button class="primary" data-saveclosing="${key}" data-loc="${loc}">Abschluss ${loc} speichern</button>
     <p class="msg" id="cMsg"></p>`);
   recalcClosing();
 }
@@ -1362,11 +1366,11 @@ function addClosingRow() {
   const end = '';
   const name = (people.find(p => p.id === pid) || {}).name || '?';
   document.getElementById('closingRows').insertAdjacentHTML('beforeend',
-    closingRowHTML({ pid, name, loc: document.getElementById('cAddLoc').value, start, end, rate: DEFAULT_RATE }));
+    closingRowHTML({ pid, name, loc: document.getElementById('cAddLoc').value, start, end, rate: rateFor(name) }));
   recalcClosing();
 }
 
-async function saveClosing(key) {
+async function saveClosing(key, loc) {
   const m = document.getElementById('cMsg');
   m.style.color = 'var(--danger)';
   const allRows = [...document.querySelectorAll('#closingRows .crow')];
@@ -1393,7 +1397,7 @@ async function saveClosing(key) {
     m.textContent = 'Bitte bei allen Zeiten und Stundenlohn ausfüllen.'; return;
   }
   // tira do dia quem foi removido da lista
-  let del = sb.from('final_hours').delete().eq('day', key);
+  let del = sb.from('final_hours').delete().eq('day', key).eq('location_id', loc);
   if (rows.length) del = del.not('profile_id', 'in', `(${rows.map(r => r.profile_id).join(',')})`);
   const { error: e1 } = await del;
   if (e1) { m.textContent = e1.message; return; }
@@ -1401,7 +1405,7 @@ async function saveClosing(key) {
     const { error: e2 } = await sb.from('final_hours').upsert(rows, { onConflict: 'profile_id,day' });
     if (e2) { m.textContent = e2.message; return; }
   }
-  let gdel = sb.from('guest_final_hours').delete().eq('day', key);
+  let gdel = sb.from('guest_final_hours').delete().eq('day', key).eq('location_id', loc);
   if (guestRows.length) gdel = gdel.not('guest_id', 'in', `(${guestRows.map(r => r.guest_id).join(',')})`);
   const { error: e3 } = await gdel;
   if (e3) { m.textContent = e3.message; return; }
@@ -1654,9 +1658,9 @@ function renderClosing() {
   const recent = [...Array(7)].map((_, i) => iso(addDays(new Date(), -i))).filter(k => dayInfo(k).some(e => !e.open));
   box.innerHTML = `<p class="hint">Am Ende des Tages: echte Zeiten eintragen, die Stunden und der Betrag werden berechnet.</p>
     <label>Tag wählen<input type="date" id="clDay" value="${val}"></label>
-    <button class="primary" data-closepick="1" style="margin-top:10px">Tagesabschluss öffnen</button>
+    <div class="row2" style="margin-top:10px"><button class="primary" data-closepick="BLUES" style="background:var(--blues);color:#fff">Abschluss BLUES</button><button class="primary" data-closepick="VFL" style="background:var(--vfl);color:#fff">Abschluss VFL</button></div>
     <h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink);margin-top:20px">Letzte Arbeitstage</h3>` +
-    (recent.length ? recent.map(k => `<div class="prow2"><span class="grow"><b>${esc(fmtDay(k))}</b></span><button data-closing="${k}">Abschluss</button></div>`).join('') : '<div class="empty">Keine Arbeitstage in den letzten 7 Tagen.</div>');
+    (recent.length ? recent.map(k => `<div class="prow2"><span class="grow"><b>${esc(fmtDay(k))}</b></span><span style="display:flex;gap:6px">${LOCS.filter(l => dayInfo(k).some(e => !e.open && e.loc === l)).map(l => `<button data-closing="${k}" data-loc="${l}" class="tag ${l}" style="border:0;padding:8px 12px;font-weight:700">${l}</button>`).join('')}</span></div>`).join('') : '<div class="empty">Keine Arbeitstage in den letzten 7 Tagen.</div>');
 }
 
 // Verwaltung (admin): vagas abertas, fim do dia e reuniões
@@ -1721,7 +1725,7 @@ document.addEventListener('click', async e => {
     await loadAll(); openNotifs(); toast('Danke, bestätigt ✓');
     return;
   }
-  if (t.dataset.closepick) { const v = document.getElementById('clDay').value; if (v) openClosing(v); return; }
+  if (t.dataset.closepick) { const v = document.getElementById('clDay').value; if (v) openClosing(v, t.dataset.closepick); return; }
   if (t.dataset.tab) { showTab(t.dataset.tab); return; }
   if (t.dataset.closesheet) { closeSheet(); return; }
   if (t.dataset.editmine) { editMine = t.dataset.editmine; openSheet(dayHTML(selected)); syncAllSlots(); return; }
@@ -1747,11 +1751,11 @@ document.addEventListener('click', async e => {
   }
   if (t.dataset.addevent) { addEvent(); return; }
   if (t.dataset.delevent) { deleteEvent(t.dataset.delevent); return; }
-  if (t.dataset.closing) { openClosing(t.dataset.closing); return; }
+  if (t.dataset.closing) { openClosing(t.dataset.closing, t.dataset.loc); return; }
   if (t.dataset.backday) { openDay(t.dataset.backday); return; }
   if (t.dataset.addcrow) { addClosingRow(); return; }
   if (t.dataset.delcrow) { t.closest('.crow').remove(); recalcClosing(); return; }
-  if (t.dataset.saveclosing) { saveClosing(t.dataset.saveclosing); return; }
+  if (t.dataset.saveclosing) { saveClosing(t.dataset.saveclosing, t.dataset.loc); return; }
   if (t.dataset.sloc) {
     shiftLoc = t.dataset.sloc;
     document.querySelectorAll('#segShiftLoc button').forEach(b => b.classList.toggle('on', b.dataset.sloc === shiftLoc));
