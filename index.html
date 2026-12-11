@@ -73,6 +73,7 @@ header .who{font-size:13px;color:var(--muted)}
 .tabbar{flex:none;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 .tabbar button{flex:1;min-width:0;box-shadow:none;background:transparent;color:var(--muted);padding:6px 2px;font-size:11px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:10px}
 .tabbar button .ti{font-size:20px;line-height:22px}
+.tabbar button{font-size:10px!important;line-height:1.15;text-align:center;overflow:hidden;overflow-wrap:anywhere;padding:6px 1px!important}
 .tabbar button.on{color:var(--accent)}
 .prow2{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);font-size:15px}
 .prow2:first-of-type{border-top:0}
@@ -218,7 +219,6 @@ header .who{font-size:13px;color:var(--muted)}
       <div class="card" style="margin-top:14px" id="evList"></div>
     </div>
     <div class="tab" id="tab-open" hidden><div class="card" id="openBox"></div></div>
-    <div class="tab" id="tab-kv" hidden><div class="card" id="kvBox"></div></div>
     <div class="tab" id="tab-closing" hidden><div class="card" id="closeBox"></div></div>
     <div class="tab" id="tab-more" hidden>
       <div id="pushBox" class="card" hidden></div>
@@ -426,7 +426,7 @@ async function start(userId) {
 
 async function loadAll() {
   const [pp, sh, av, nt, wl, sw, mt, ev, et, os, stt] = await Promise.all([
-    sb.from('profiles').select('id,name').eq('active', true).order('name'),
+    sb.from('profiles').select('id,name,role').eq('active', true).order('name'),
     sb.from('shifts').select('id,location_id,day,start_time,end_time,needed,shift_assignments(profile_id,status,profiles(name))').eq('cancelled', false),
     sb.from('availability').select('day,status').eq('profile_id', me.id),
     sb.from('notifications').select('id,title,body,read_at,created_at,needs_ack,ack_at,ref_id').eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50),
@@ -657,9 +657,9 @@ function slotRowHTML(i, v, loc) {
       <label>Beginn<input type="time" class="sStart" value="${v.start}"></label>
       <label>Ende<input type="time" class="sEnd" value="${v.end}"></label>
     </div>
-    <label style="margin-top:8px">Mitarbeiter (optional)<select class="sPerson">
+    <label style="margin-top:8px">Admin einteilen (optional)<select class="sPerson">
       <option value="">— offen lassen —</option>
-      ${people.map(p => `<option value="${p.id}" ${v.pid === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+      ${people.filter(p => p.role === 'admin').map(p => `<option value="${p.id}" ${v.pid === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
     </select></label></div>`;
 }
 
@@ -677,7 +677,10 @@ function syncSlots(needId = 'fNeeded', boxId = 'slotRows') {
     pid: r.querySelector('.sPerson').value
   }));
   const evT = boxId === 'evSlotRows' && document.getElementById('evTime') ? document.getElementById('evTime').value : '';
-  const last = old[old.length - 1] || { start: evT || '18:00', end: '04:00', pid: '' };
+  // Padrão: Mo–Fr 17:00, Sa e So 15:00 (pelo dia aberto); Veranstaltung usa a hora do evento
+  const wd = parseKey(boxId === 'evSlotRows' && document.getElementById('evDay') && document.getElementById('evDay').value ? document.getElementById('evDay').value : selected).getDay();
+  const defStart = (wd === 0 || wd === 6) ? '15:00' : '17:00';
+  const last = old[old.length - 1] || { start: evT || defStart, end: '04:00', pid: '' };
   box.innerHTML = [...Array(n)].map((_, i) => slotRowHTML(i, old[i] || { start: last.start, end: last.end, pid: '' }, boxId.includes('-') ? boxId.split('-')[1] : (boxId === 'evSlotRows' ? evLoc : ''))).join('');
   if (needId.startsWith('fNeeded')) {
     const total = LOCS.reduce((a, l) => a + (parseInt((document.getElementById('fNeeded-' + l) || {}).value, 10) || 0), 0);
@@ -736,7 +739,7 @@ async function createShift(key) {
   const total = all.length;
   await loadAll();
   openDay(key);
-  toast(`Schicht erstellt ✓ (${groups.map(g => g.loc + ' ' + g.rows.length).join(' · ')})`);
+  toast('Schicht erstellt ✓');
 }
 
 // Trabalhador (ou admin) assume um lugar aberto
@@ -835,7 +838,7 @@ function dayHTML(key) {
   const tabs = [];
   if (admin) tabs.push(['create', 'Erstellen']);
   tabs.push(['who', 'Wer arbeitet']);
-  if (admin) tabs.push(['meet', 'KV']);
+  if (admin && (parseKey(key).getDay() === 6 || meetings.some(m => m.day === key))) tabs.push(['meet', 'KV']);
   tabs.push(['swap', 'Tauschen']);
   if (!tabs.some(t => t[0] === dayTab)) dayTab = admin ? 'create' : 'who';
 
@@ -880,7 +883,7 @@ function dayHTML(key) {
       if (!ls.length) return;
       list += `<div class="locbox ${l}"><div class="lochead">${l} · ${ls.length} ${ls.length === 1 ? 'Schicht' : 'Schichten'}</div>`;
       ls.forEach(s => {
-        const notIn = people.filter(p => !s.people.some(x => x.pid === p.id));
+        const notIn = people.filter(p => p.role === 'admin' && !s.people.some(x => x.pid === p.id));
         list += `<div class="slot pill" style="display:block;margin-bottom:8px">
           <div class="shrow" style="justify-content:space-between"><b style="font-size:17px">${s.start}–${s.end}</b>
             <span class="time">${s.people.length}/${s.needed} Person</span></div>
@@ -1285,7 +1288,7 @@ let curTab = 'cal';
 function tabList() {
   const t = [['cal', '📅', 'Kalender'], ['plan', '🗓️', 'Meine Schicht']];
   t.push(['open', '🔓', 'Schicht offen']);
-  if (isAdmin()) { t.unshift(['event', '🎤', 'Veranstaltung']); t.splice(2, 0, ['kv', '🤝', 'KV'], ['closing', '🧾', 'Tagesabschluss']); }
+  if (isAdmin()) { t.unshift(['event', '🎤', 'Veranstaltung']); t.splice(2, 0, ['closing', '🧾', 'Tagesabschluss']); }
   return t;
 }
 function renderTabbar() {
@@ -1299,7 +1302,7 @@ function renderTabbar() {
 function showTab(k) {
   if (k !== 'more' && !tabList().some(t => t[0] === k)) k = 'cal';
   curTab = k;
-  ['event', 'cal', 'kv', 'closing', 'plan', 'open', 'more'].forEach(n => { document.getElementById('tab-' + n).hidden = n !== k; });
+  ['event', 'cal', 'closing', 'plan', 'open', 'more'].forEach(n => { document.getElementById('tab-' + n).hidden = n !== k; });
   document.querySelector('.wrap').scrollTop = 0;
   renderTabbar();
 }
@@ -1356,22 +1359,7 @@ function renderClosing() {
 }
 
 // Verwaltung (admin): vagas abertas, fim do dia e reuniões
-function renderAdmin() {
-  const box = document.getElementById('kvBox');
-  if (!me || !isAdmin()) { box.innerHTML = ''; return; }
-  const today = iso(new Date());
-  const metUp = meetings.filter(m => m.day >= today).sort((a, b) => a.day.localeCompare(b.day));
-  const keepDay = (document.getElementById('kvDay') || {}).value || today;
-  const keepTime = (document.getElementById('kvTime') || {}).value || '13:30';
-  box.innerHTML = `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink)">Neue KV (Kellnerversammlung)</h3>
-    <div class="stack">
-      <label>Datum<input type="date" id="kvDay" value="${keepDay}"></label>
-      <label>Uhrzeit<input type="time" id="kvTime" value="${keepTime}"></label>
-      <button class="primary" data-kvcreate="1">KV anlegen</button>
-    </div>
-    <h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink);margin-top:22px;padding-top:16px;border-top:1px solid var(--line)">Kommende KV</h3>` +
-    (metUp.length ? metUp.map(m => `<div class="prow2" style="background:rgba(48,209,88,.14);border:1px solid rgba(48,209,88,.4)"><span class="tag" style="background:#30d158;color:#04210d">KV</span><span class="grow"><b>${esc(fmtDay(m.day))}</b><br><span style="color:var(--muted)">${m.time} Uhr</span></span><button class="danger" data-delmeeting="${m.id}" data-key="">Löschen</button></div>`).join('') : '<div class="empty">Keine KV geplant.</div>');
-}
+function renderAdmin() {}
 
 function nav(dir) {
   if (dir === 'today') {
