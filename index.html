@@ -667,10 +667,12 @@ async function saveHours(key) {
   openDay(key);
 }
 
+async function skipCal(key) { await sb.from('calendar_skips').upsert({ profile_id: me.id, day: key }, { onConflict: 'profile_id,day' }); }
 async function deleteHours(key) {
   if (!confirm('Deine Zeiten für diesen Tag löschen?')) return;
   const { error } = await sb.from('work_logs').delete().eq('profile_id', me.id).eq('day', key);
   if (error) { alert(error.message); return; }
+  await skipCal(key);
   await loadAll();
   if (!document.getElementById('sheet').hidden) openDay(key); else toast('Eintrag gelöscht ✓');
 }
@@ -1855,6 +1857,9 @@ document.addEventListener('input', e => {
       const { data, error } = await sb.functions.invoke('sync-calendar', { body: { url } });
       if (error || !data || data.error) return;
       const mine = new Set(logs.filter(l => l.pid === me.id).map(l => l.day));
+      shifts.forEach(x => { if (x.people.some(p => p.pid === me.id)) mine.add(x.day); });
+      const sk = await sb.from('calendar_skips').select('day');
+      (sk.data || []).forEach(x => mine.add(x.day));
       const rows = (data.events || []).filter(f => !mine.has(f.day)).map(f => ({ profile_id: me.id, day: f.day, location_id: f.loc, start_time: f.start, end_time: '04:00', open_end: true, source: 'calendar' }));
       if (!rows.length) return;
       const { error: e2 } = await sb.from('work_logs').upsert(rows, { onConflict: 'profile_id,day' });
@@ -1879,6 +1884,7 @@ document.addEventListener('input', e => {
       + '<button class="primary" id="calImport" style="margin-top:10px">Diese Termine importieren</button>';
     document.getElementById('calImport').addEventListener('click', async () => {
       const mine = new Set(logs.filter(l => l.pid === me.id).map(l => l.day));
+      shifts.forEach(x => { if (x.people.some(p => p.pid === me.id)) mine.add(x.day); });
       const rows = found.filter(f => !mine.has(f.day)).map(f => ({ profile_id: me.id, day: f.day, location_id: f.loc, start_time: f.start, end_time: '04:00', open_end: true, source: 'calendar' }));
       if (!rows.length) { toast('Alle Tage haben schon einen Eintrag'); return; }
       const { error: e2 } = await sb.from('work_logs').upsert(rows, { onConflict: 'profile_id,day' });
@@ -2109,6 +2115,7 @@ async function adminRemoveEntry(key, pid, sid) {
   } else {
     const { error } = await sb.rpc('admin_delete_log', { p_day: key, p_profile: pid });
     if (error) { alert(error.message); return; }
+    if (pid === me.id) await skipCal(key);
   }
   if (pid !== me.id) await notify([pid], `🚨 Deine Schicht bei ${old.loc} fällt aus`, `${whenTxt(key, old)} · Bitte bestätigen.`, true);
   editPid = null;
