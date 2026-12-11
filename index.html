@@ -2118,12 +2118,9 @@ async function requestCancel(key, sid) {
   const reason = prompt('Grund für die Absage:\n(Die Admins müssen die Absage bestätigen.)');
   if (reason === null) return;
   if (!reason.trim()) { alert('Bitte gib einen Grund an.'); return; }
-  const admins = people.filter(p => p.role === 'admin' && p.id !== me.id).map(p => p.id);
-  if (!admins.length) { alert('Es ist kein Admin erreichbar.'); return; }
-  const ins = await sb.from('cancel_requests').upsert({ profile_id: me.id, day: key }, { onConflict: 'profile_id,day' });
-  if (ins.error) { alert(ins.error.message); return; }
+  const { error } = await sb.rpc('request_cancel', { p_day: key, p_sid: sid || null, p_reason: reason.trim() });
+  if (error) { alert('Die Absage konnte nicht gesendet werden: ' + error.message); return; }
   cancelReqs.push(key);
-  await notify(admins, '🚨 Absage beantragt', `${me.name} möchte absagen: ${my.loc} · ${whenTxt(key, my)}\nGrund: ${reason.trim()}`, false, { cancel: true, pid: me.id, day: key, sid: sid || null });
   toast('Absage gesendet ✓ – ein Admin muss bestätigen');
   render();
   if (!document.getElementById('sheet').hidden) openDay(key, true);
