@@ -434,7 +434,7 @@ async function start(userId) {
 async function loadAll() {
   const [pp, sh, av, nt, wl, sw, mt, ev, et, os, stt] = await Promise.all([
     sb.from('profiles').select('id,name,role').eq('active', true).order('name'),
-    sb.from('shifts').select('id,location_id,day,start_time,end_time,needed,shift_assignments(profile_id,status,profiles(name))').eq('cancelled', false),
+    sb.from('shifts').select('id,location_id,day,start_time,end_time,open_end,needed,shift_assignments(profile_id,status,profiles(name))').eq('cancelled', false),
     sb.from('availability').select('day,status').eq('profile_id', me.id),
     sb.from('notifications').select('id,title,body,read_at,created_at,needs_ack,ack_at,ref_id').eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50),
     sb.from('work_logs').select('profile_id,day,location_id,start_time,end_time,profiles(name)'),
@@ -455,6 +455,7 @@ async function loadAll() {
     day: s.day,
     start: s.start_time.slice(0, 5),
     end: s.end_time.slice(0, 5),
+    oe: !!s.open_end,
     needed: s.needed,
     people: (s.shift_assignments || [])
       .filter(a => a.status === 'assigned')
@@ -474,7 +475,7 @@ async function loadAll() {
   events = ev.data || [];
   eventTitles = et.data || [];
   shiftTitles = Object.fromEntries((stt.data || []).map(r => [r.shift_id, r.title]));
-  openSlots = (os.data || []).map(r => ({ sid: r.shift_id, day: r.day, loc: r.location_id, start: r.start_time.slice(0, 5), end: r.end_time.slice(0, 5), free: r.free }));
+  openSlots = (os.data || []).map(r => ({ sid: r.shift_id, day: r.day, loc: r.location_id, start: r.start_time.slice(0, 5), end: r.end_time.slice(0, 5), oe: !!r.open_end, free: r.free }));
   swaps = mapSwaps(sw.data);
   meetings = (mt.data || []).map(r => ({ id: r.id, title: r.title, day: r.day, time: r.start_time.slice(0, 5) }));
   render();
@@ -554,7 +555,7 @@ async function releaseSwap(id) {
 
 async function takeSwap(id) {
   const s = swaps.find(x => x.id === id);
-  const txt = s ? `${s.name}: ${s.loc} · ${parseKey(s.day).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' })} · ${s.start}–${s.end}` : '';
+  const txt = s ? `${s.name}: ${s.loc} · ${parseKey(s.day).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' })} · ${rng(s)}` : '';
   if (!confirm(`Diese Schicht übernehmen?\n${txt}`)) return;
   const { error } = await sb.rpc('accept_swap', { p_id: id });
   if (error) { alert(swapErr(error)); await loadAll(); return; }
@@ -571,7 +572,7 @@ function renderSwaps() {
       const mineReq = s.rid === me.id;
       const d = parseKey(s.day).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' });
       return `<div class="pill"><span class="tag ${s.loc}">${s.loc}</span>
-        <span class="pn">${mineReq ? 'Du' : esc(s.name)} · ${esc(d)}<br><span class="time">${s.start}–${s.end}</span></span>
+        <span class="pn">${mineReq ? 'Du' : esc(s.name)} · ${esc(d)}<br><span class="time">${rng(s)}</span></span>
         <div style="display:flex;flex-direction:column;gap:6px;align-items:stretch">
         ${mineReq
           ? `<button class="danger" style="width:auto;padding:8px 12px;white-space:nowrap" data-cancelswap="${s.id}">Zurückziehen</button>`
@@ -624,7 +625,7 @@ async function cancelShift(id, key) {
   if (!s || !confirm('Diese Schicht absagen?')) return;
   const { error } = await sb.from('shifts').update({ cancelled: true }).eq('id', id);
   if (error) { alert(error.message); return; }
-  await notify(s.people.map(p => p.pid).filter(id => id !== me.id), '🚨 Deine Schicht fällt aus', `${s.loc} · ${s.day} ${s.start}–${s.end} · Bitte bestätigen.`, true);
+  await notify(s.people.map(p => p.pid).filter(id => id !== me.id), '🚨 Deine Schicht fällt aus', `${s.loc} · ${s.day} ${rng(s)} · Bitte bestätigen.`, true);
   await loadAll();
   if (!document.getElementById('sheet').hidden) openDay(key); else toast('Schicht abgesagt ✓');
 }
@@ -633,7 +634,7 @@ async function unassign(sid, pid, key) {
   const s = shifts.find(x => x.id === sid);
   const { error } = await sb.from('shift_assignments').delete().eq('shift_id', sid).eq('profile_id', pid);
   if (error) { alert(error.message); return; }
-  if (s) await notify([pid], '🚨 Deine Schicht fällt aus', `${s.loc} · ${s.day} ${s.start}–${s.end} · Bitte bestätigen.`, true);
+  if (s) await notify([pid], '🚨 Deine Schicht fällt aus', `${s.loc} · ${s.day} ${rng(s)} · Bitte bestätigen.`, true);
   await loadAll();
   openDay(key);
 }
@@ -648,7 +649,7 @@ async function assignTo(sid, key) {
   }
   const { error } = await sb.from('shift_assignments').upsert({ shift_id: sid, profile_id: pid, status: 'assigned' }, { onConflict: 'shift_id,profile_id' });
   if (error) { alert(error.message); return; }
-  if (s && pid !== me.id) await notify([pid], 'Neue Schicht', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
+  if (s && pid !== me.id) await notify([pid], 'Neue Schicht', `${s.loc} · ${s.day} ${rng(s)}`);
   await loadAll();
   openDay(key);
   toast('Person eingetragen ✓');
@@ -664,8 +665,9 @@ function slotRowHTML(i, v, loc) {
     <div style="margin-bottom:8px"><b style="color:${col}">${loc ? loc + ' · ' : ''}Person ${i + 1}</b></div>
     <div class="row2">
       <label>Beginn<input type="time" class="sStart" value="${v.start}"></label>
-      <label>Ende<input type="time" class="sEnd" value="${v.end}"></label>
+      <label>Ende<input type="time" class="sEnd" value="${v.end}" ${v.oe !== false ? 'disabled' : ''}></label>
     </div>
+    <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);margin-top:8px"><input type="checkbox" class="sOpen" ${v.oe !== false ? 'checked' : ''} style="width:auto;height:auto"> bis Ende</label>
     <label style="margin-top:8px">Admin einteilen (optional)<select class="sPerson">
       <option value="">— offen lassen —</option>
       ${people.filter(p => p.role === 'admin').map(p => `<option value="${p.id}" ${v.pid === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
@@ -683,14 +685,15 @@ function syncSlots(needId = 'fNeeded', boxId = 'slotRows') {
   const old = [...box.querySelectorAll('.slot')].map(r => ({
     start: r.querySelector('.sStart').value,
     end: r.querySelector('.sEnd').value,
+    oe: r.querySelector('.sOpen').checked,
     pid: r.querySelector('.sPerson').value
   }));
   const evT = boxId === 'evSlotRows' && document.getElementById('evTime') ? document.getElementById('evTime').value : '';
   // Padrão: Mo–Fr 17:00, Sa e So 15:00 (pelo dia aberto); Veranstaltung usa a hora do evento
   const wd = parseKey(boxId === 'evSlotRows' && document.getElementById('evDay') && document.getElementById('evDay').value ? document.getElementById('evDay').value : selected).getDay();
   const defStart = (wd === 0 || wd === 6) ? '15:00' : '17:00';
-  const last = old[old.length - 1] || { start: evT || defStart, end: '04:00', pid: '' };
-  box.innerHTML = [...Array(n)].map((_, i) => slotRowHTML(i, old[i] || { start: last.start, end: last.end, pid: '' }, boxId.includes('-') ? boxId.split('-')[1] : (boxId === 'evSlotRows' ? evLoc : ''))).join('');
+  const last = old[old.length - 1] || { start: evT || defStart, end: '04:00', oe: true, pid: '' };
+  box.innerHTML = [...Array(n)].map((_, i) => slotRowHTML(i, old[i] || { start: last.start, end: last.end, oe: last.oe, pid: '' }, boxId.includes('-') ? boxId.split('-')[1] : (boxId === 'evSlotRows' ? evLoc : ''))).join('');
   if (needId.startsWith('fNeeded')) {
     const total = LOCS.reduce((a, l) => a + (parseInt((document.getElementById('fNeeded-' + l) || {}).value, 10) || 0), 0);
     const cr = document.getElementById('createRow'); if (cr) cr.hidden = total === 0;
@@ -702,14 +705,14 @@ async function makeShifts(key, loc, rows, notifyAll, label, title) {
   const chosen = rows.map(r => r.pid).filter(Boolean);
   for (const r of rows) {
     const { data, error } = await sb.from('shifts')
-      .insert({ location_id: loc, day: key, start_time: r.start, end_time: r.end, needed: 1, created_by: me.id })
+      .insert({ location_id: loc, day: key, start_time: r.start, end_time: r.end || '04:00', open_end: !!r.oe, needed: 1, created_by: me.id })
       .select('id').single();
     if (error) { alert(error.message); await loadAll(); return false; }
     if (title) await sb.from('shift_titles').insert({ shift_id: data.id, title });
     if (r.pid) {
       const { error: e2 } = await sb.from('shift_assignments').insert({ shift_id: data.id, profile_id: r.pid, status: 'assigned' });
       if (e2) { alert(e2.message); await loadAll(); return false; }
-      if (r.pid !== me.id) await notify([r.pid], 'Neue Schicht', `${loc} · ${label ? label + ' · ' : ''}${key} ${r.start}–${r.end}`);
+      if (r.pid !== me.id) await notify([r.pid], 'Neue Schicht', `${loc} · ${label ? label + ' · ' : ''}${key} ${rng(r)}`);
     }
   }
   // Aviso a todos sobre as vagas ainda abertas (as pessoas já escolhidas receberam o seu aviso)
@@ -717,7 +720,7 @@ async function makeShifts(key, loc, rows, notifyAll, label, title) {
   if (open.length && notifyAll) {
     const others = people.filter(p => p.id !== me.id && !chosen.includes(p.id)).map(p => p.id);
     const dayTxt = parseKey(key).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' });
-    const times = open.map(r => `${r.start}–${r.end}`).join(', ');
+    const times = open.map(r => `${rng(r)}`).join(', ');
     await notify(others, 'Wir brauchen Leute', `${loc} · ${label ? label + ' · ' : ''}${dayTxt} · ${times} · ${open.length} Person(en) gesucht`);
   }
   return true;
@@ -727,11 +730,12 @@ function readSlotRows(boxId) {
   return [...document.querySelectorAll('#' + boxId + ' .slot')].map(r => ({
     start: r.querySelector('.sStart').value,
     end: r.querySelector('.sEnd').value,
+    oe: r.querySelector('.sOpen').checked,
     pid: r.querySelector('.sPerson').value
   }));
 }
 function checkSlotRows(rows) {
-  if (rows.some(r => !r.start || !r.end)) { alert('Bitte alle Zeiten ausfüllen.'); return false; }
+  if (rows.some(r => !r.start || (!r.oe && !r.end))) { alert('Bitte alle Zeiten ausfüllen.'); return false; }
   return true;
 }
 
@@ -782,6 +786,7 @@ async function markAllRead() {
 
 // ----- vistas -----
 // Junta horas registadas e turnos do admin para um dia
+const rng = o => o.oe ? `${o.start} bis Ende` : `${rng(o)}`;
 function dayInfo(key) {
   const out = [];
   logs.filter(l => l.day === key).forEach(l =>
@@ -789,10 +794,10 @@ function dayInfo(key) {
   shifts.filter(s => s.day === key).forEach(s => {
     s.people.forEach(p => {
       if (!logs.some(l => l.day === key && l.pid === p.pid))
-        out.push({ name: p.name, loc: s.loc, start: s.start, end: s.end, pid: p.pid, open: false, sid: s.id });
+        out.push({ name: p.name, loc: s.loc, start: s.start, end: s.end, oe: s.oe, pid: p.pid, open: false, sid: s.id });
     });
     for (let i = s.people.length; i < s.needed; i++)
-      out.push({ name: 'Offen', loc: s.loc, start: s.start, end: s.end, pid: null, open: true, sid: s.id });
+      out.push({ name: 'Offen', loc: s.loc, start: s.start, end: s.end, oe: s.oe, pid: null, open: true, sid: s.id });
   });
   // Só o admin vê toda a gente; cada trabalhador vê apenas as próprias horas
   let visible = out;
@@ -800,7 +805,7 @@ function dayInfo(key) {
     visible = out.filter(e => e.pid === me.id);
     openSlots.filter(o => o.day === key).forEach(o => {
       for (let i = 0; i < o.free; i++)
-        visible.push({ name: 'Offen', loc: o.loc, start: o.start, end: o.end, pid: null, open: true, sid: o.sid });
+        visible.push({ name: 'Offen', loc: o.loc, start: o.start, end: o.end, oe: o.oe, pid: null, open: true, sid: o.sid });
     });
   }
   return visible.sort((a, b) => a.start.localeCompare(b.start) || a.loc.localeCompare(b.loc));
@@ -870,14 +875,14 @@ function dayHTML(key) {
       ? working.map(e => `<div class="pill ${e.pid === me.id ? 'me' : ''}">
           <span class="tag ${e.loc}">${e.loc}</span>
           <span class="pn">${esc(e.name)}${shiftTitles[e.sid] ? `<br><span style="font-weight:400;color:var(--muted);font-size:14px">${esc(shiftTitles[e.sid])}</span>` : ''}</span>
-          <span class="time">${e.start}–${e.end}</span></div>`).join('')
+          <span class="time">${rng(e)}</span></div>`).join('')
       : `<div class="empty">${admin ? 'An diesem Tag arbeitet noch niemand.' : 'An diesem Tag hast du keine Schicht.'}</div>`;
     h += `</div>`;
     const openHere = list.filter(e => e.open && e.sid);
     if (openHere.length) {
       h += `<div class="section"><h3>Offene Schichten</h3>`;
       h += openHere.map(e => `<div class="pill"><span class="tag ${e.loc}">${e.loc}</span>
-        <span class="pn">${shiftTitles[e.sid] ? esc(shiftTitles[e.sid]) + '<br>' : ''}<span style="font-weight:400;color:var(--muted)">${e.start}–${e.end}</span></span>
+        <span class="pn">${shiftTitles[e.sid] ? esc(shiftTitles[e.sid]) + '<br>' : ''}<span style="font-weight:400;color:var(--muted)">${rng(e)}</span></span>
         <button class="primary" style="width:auto" data-claim="${e.sid}" data-key="${key}">Übernehmen</button></div>`).join('');
       h += `</div>`;
     }
@@ -894,7 +899,7 @@ function dayHTML(key) {
       ls.forEach(s => {
         const notIn = people.filter(p => p.role === 'admin' && !s.people.some(x => x.pid === p.id));
         list += `<div class="slot pill" style="display:block;margin-bottom:8px">
-          <div class="shrow" style="justify-content:space-between"><b style="font-size:17px">${s.start}–${s.end}</b>
+          <div class="shrow" style="justify-content:space-between"><b style="font-size:17px">${rng(s)}</b>
             <span class="time">${s.people.length}/${s.needed} Person</span></div>
           ${shiftTitles[s.id] ? `<div style="font-weight:700;margin:2px 0 4px">${esc(shiftTitles[s.id])}</div>` : ''}
           ${s.people.map(p => `<div class="prow"><span><b>${esc(p.name)}</b></span>
@@ -1094,7 +1099,7 @@ async function openClosing(key) {
       }))
     // ainda sem abrir o fim do dia: sugere quem estava escalado ou registou horas
     : dayInfo(key).filter(e => !e.open && e.pid).map(e => ({
-        pid: e.pid, name: e.name, loc: e.loc, start: e.start, end: e.end, rate: DEFAULT_RATE
+        pid: e.pid, name: e.name, loc: e.loc, start: e.start, end: '', rate: DEFAULT_RATE
       }));
   const title = cap(parseKey(key).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }));
   openSheet(`<div class="grab"></div>
@@ -1122,7 +1127,7 @@ function addClosingRow() {
   const rowsNow = document.querySelectorAll('#closingRows .crow');
   const last = rowsNow[rowsNow.length - 1];
   const start = last ? last.querySelector('.cStart').value : '18:00';
-  const end = last ? last.querySelector('.cEnd').value : '04:00';
+  const end = '';
   const name = (people.find(p => p.id === pid) || {}).name || '?';
   document.getElementById('closingRows').insertAdjacentHTML('beforeend',
     closingRowHTML({ pid, name, loc: document.getElementById('cAddLoc').value, start, end, rate: DEFAULT_RATE }));
@@ -1339,11 +1344,11 @@ function renderPlan() {
   const mine = {};
   logs.filter(l => l.pid === me.id).forEach(l => { mine[l.day] = { day: l.day, loc: l.loc, start: l.start, end: l.end }; });
   shifts.forEach(s => s.people.forEach(p => {
-    if (p.pid === me.id && !mine[s.day]) mine[s.day] = { day: s.day, loc: s.loc, start: s.start, end: s.end, sid: s.id };
+    if (p.pid === me.id && !mine[s.day]) mine[s.day] = { day: s.day, loc: s.loc, start: s.start, end: s.end, oe: s.oe, sid: s.id };
   }));
   const all = Object.values(mine).sort((a, b) => a.day.localeCompare(b.day));
   const row = (e, upcoming) => `<div class="prow2" data-day="${e.day}" style="cursor:pointer;flex-wrap:wrap"><span class="tag ${e.loc}">${e.loc}</span>
-    <span class="grow"><b>${esc(fmtDay(e.day))}</b>${shiftTitles[e.sid] ? `<br><span style="color:var(--muted)">${esc(shiftTitles[e.sid])}</span>` : ''}</span><span class="time" style="color:var(--muted)">${e.start}–${e.end}</span>
+    <span class="grow"><b>${esc(fmtDay(e.day))}</b>${shiftTitles[e.sid] ? `<br><span style="color:var(--muted)">${esc(shiftTitles[e.sid])}</span>` : ''}</span><span class="time" style="color:var(--muted)">${rng(e)}</span>
     ${upcoming ? `<div style="flex-basis:100%;display:flex;gap:8px;justify-content:flex-end">
       <button class="ghost" style="width:auto;padding:8px 14px" data-reqswap="${e.day}">Tauschen</button>
       ${isAdmin() && e.sid ? `<button class="danger" style="width:auto;padding:8px 14px" data-cancel="${e.sid}" data-key="${e.day}">Schicht absagen</button>` : ''}
@@ -1358,7 +1363,7 @@ function renderPlan() {
 // Schicht offen: turnos livres; tocar = assumir (sai de "offen" para todos)
 function openRowsHTML() {
   return openSlots.map(o => `<div class="prow2"><span class="tag ${o.loc}">${o.loc}</span>
-    <span class="grow"><b>${esc(fmtDay(o.day))}</b>${shiftTitles[o.sid] ? `<br><span style="font-weight:700">${esc(shiftTitles[o.sid])}</span>` : ''}<br><span style="color:var(--muted)">${o.start}–${o.end}${o.free > 1 ? ' · ' + o.free + ' Plätze' : ''}</span></span>
+    <span class="grow"><b>${esc(fmtDay(o.day))}</b>${shiftTitles[o.sid] ? `<br><span style="font-weight:700">${esc(shiftTitles[o.sid])}</span>` : ''}<br><span style="color:var(--muted)">${rng(o)}${o.free > 1 ? ' · ' + o.free + ' Plätze' : ''}</span></span>
     <button class="primary" style="width:auto" data-claim="${o.sid}" data-key="${o.day}">Übernehmen</button></div>`).join('');
 }
 function renderOpen() {
@@ -1490,6 +1495,7 @@ function alreadyBusy(pid, key, selEl) {
   return existing || inForm;
 }
 document.addEventListener('change', e => {
+  if (e.target.classList && e.target.classList.contains('sOpen')) { const end = e.target.closest('.slot').querySelector('.sEnd'); end.disabled = e.target.checked; return; }
   if (e.target.classList && e.target.classList.contains('sPerson') && e.target.value) {
     const pid = e.target.value;
     if (alreadyBusy(pid, dayKeyFor(e.target), e.target)) {
