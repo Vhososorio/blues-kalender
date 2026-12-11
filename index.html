@@ -44,6 +44,14 @@ input[type=time],input[type=date],input[type=number],select{-webkit-appearance:n
 .dtabs button{flex:1;box-shadow:none;background:transparent;color:var(--muted);font-weight:600;padding:9px 4px;font-size:14px}
 .dtabs button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .dot.ev{background:#ff375f}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{padding:8px 12px;border-radius:16px;background:var(--soft);box-shadow:none;font-size:14px;color:var(--ink)}
+.chips .lbl{width:100%;font-size:12px;color:var(--muted)}
+.bigloc{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.bigloc .bl{height:110px;font-size:24px;font-weight:800;letter-spacing:.5px;color:#fff;border-radius:20px;opacity:.55;transition:opacity .15s,transform .15s}
+.bigloc .bl.BLUES{background:var(--blues)}
+.bigloc .bl.VFL{background:var(--vfl)}
+.bigloc .bl.on{opacity:1;transform:scale(1.03);outline:3px solid var(--ink)}
 
 header{flex:none;z-index:5;background:var(--bg);padding:max(14px,env(safe-area-inset-top)) 18px 10px;display:flex;align-items:center;gap:10px}
 header h1{font-size:22px;margin:0;flex:1;font-weight:700;letter-spacing:-.3px}
@@ -171,11 +179,20 @@ header .who{font-size:13px;color:var(--muted)}
     </div>
     <div class="tab" id="tab-event" hidden>
       <div class="card">
-        <h3 class="hint" style="text-transform:uppercase;letter-spacing:.6px;font-weight:600">Neue Veranstaltung</h3>
-        <div class="stack">
+        <h3 class="hint" style="text-transform:uppercase;letter-spacing:.6px;font-weight:600">Neue Veranstaltung — Ort wählen</h3>
+        <div class="bigloc">
+          <button data-evloc="BLUES" class="bl BLUES">BLUES</button>
+          <button data-evloc="VFL" class="bl VFL">VFL</button>
+        </div>
+        <div class="stack" id="evForm" style="margin-top:14px" hidden>
           <label>Datum<input type="date" id="evDay"></label>
-          <label>Was ist los? (frei schreiben)<input type="text" id="evTitle" maxlength="120" placeholder="z. B. Konzert, DJ Max"></label>
-          <button class="primary" data-addevent="1">Veranstaltung speichern</button>
+          <label>Beginn der Veranstaltung<input type="time" id="evTime" value="20:00" data-prev="20:00"></label>
+          <label>Was ist los? (frei schreiben)<input type="text" id="evTitle" maxlength="120" placeholder="z. B. Konzert, DJ Max" autocomplete="off"></label>
+          <div id="evChips" class="chips"></div>
+          <label>Benötigte Personen<select id="evNeeded"></select></label>
+          <div id="evSlotRows" class="stack"></div>
+          <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="evNotifyAll" checked style="width:auto;height:auto"> Alle Mitarbeiter benachrichtigen</label>
+          <button class="primary" data-addevent="1" id="evSave">Veranstaltung speichern</button>
           <p class="msg" id="evMsg"></p>
         </div>
       </div>
@@ -221,6 +238,9 @@ let notifs = [];
 let swaps = [];           // pedidos de troca abertos
 let events = [];          // Veranstaltung (texto livre): [{ id, day, title }]
 let dayTab = 'who';
+let evLoc = null;
+let openSlots = [];       // lugares livres visíveis ao trabalhador: [{ sid, day, loc, start, end, free }]
+let eventTitles = [];     // nomes guardados: [{ id, title, last_used }]
 let openedDay = null;
 let meetings = [];        // Kellnerversammlung: [{ id, title, day, time }]
 let cur = startOfMonth(new Date());
@@ -366,12 +386,14 @@ async function start(userId) {
   document.getElementById('wk').innerHTML = DAYS.map(d => `<div>${d}</div>`).join('');
   await loadAll();
   document.getElementById('evDay').value = iso(new Date());
+  document.getElementById('evNeeded').innerHTML = [...Array(26).keys()].map(n => `<option value="${n}">${n}</option>`).join('');
+  syncSlots('evNeeded', 'evSlotRows');
   showTab('cal');
   refreshPushBox();
 }
 
 async function loadAll() {
-  const [pp, sh, av, nt, wl, sw, mt, ev] = await Promise.all([
+  const [pp, sh, av, nt, wl, sw, mt, ev, et, os] = await Promise.all([
     sb.from('profiles').select('id,name').eq('active', true).order('name'),
     sb.from('shifts').select('id,location_id,day,start_time,end_time,needed,shift_assignments(profile_id,status,profiles(name))').eq('cancelled', false),
     sb.from('availability').select('day,status').eq('profile_id', me.id),
@@ -379,7 +401,9 @@ async function loadAll() {
     sb.from('work_logs').select('profile_id,day,location_id,start_time,end_time,profiles(name)'),
     sb.from('swap_requests').select('id,requester_id,day,location_id,start_time,end_time,requester:profiles!requester_id(name)').eq('status', 'open').order('day'),
     sb.from('meetings').select('id,title,day,start_time').order('day')
-    ,sb.from('events').select('id,day,title').order('day')
+    ,sb.from('events').select('id,day,title,location_id,start_time').order('day'),
+    sb.from('event_titles').select('id,title,last_used').order('last_used', { ascending: false }),
+    sb.rpc('open_shifts')
   ]);
   const err = pp.error || sh.error || av.error || nt.error || wl.error || sw.error || mt.error;
   if (err) { alert('Fehler beim Laden: ' + err.message); return; }
@@ -407,6 +431,8 @@ async function loadAll() {
   myAvail = Object.fromEntries((av.data || []).map(r => [r.day, r.status]));
   notifs = nt.data || [];
   events = ev.data || [];
+  eventTitles = et.data || [];
+  openSlots = (os.data || []).map(r => ({ sid: r.shift_id, day: r.day, loc: r.location_id, start: r.start_time.slice(0, 5), end: r.end_time.slice(0, 5), free: r.free }));
   swaps = mapSwaps(sw.data);
   meetings = (mt.data || []).map(r => ({ id: r.id, title: r.title, day: r.day, time: r.start_time.slice(0, 5) }));
   render();
@@ -596,9 +622,9 @@ function slotRowHTML(i, v) {
 }
 
 // Uma linha de horário por pessoa necessária; ao mudar o número, as linhas acompanham
-function syncSlots() {
-  const box = document.getElementById('slotRows');
-  const field = document.getElementById('fNeeded');
+function syncSlots(needId = 'fNeeded', boxId = 'slotRows') {
+  const box = document.getElementById(boxId);
+  const field = document.getElementById(needId);
   if (!box || !field) return;
   const n = Math.max(0, Math.min(25, parseInt(field.value, 10) || 0));
   const old = [...box.querySelectorAll('.slot')].map(r => ({
@@ -606,44 +632,71 @@ function syncSlots() {
     end: r.querySelector('.sEnd').value,
     pid: r.querySelector('.sPerson').value
   }));
-  const last = old[old.length - 1] || { start: '18:00', end: '04:00', pid: '' };
+  const evT = boxId === 'evSlotRows' && document.getElementById('evTime') ? document.getElementById('evTime').value : '';
+  const last = old[old.length - 1] || { start: evT || '18:00', end: '04:00', pid: '' };
   box.innerHTML = [...Array(n)].map((_, i) => slotRowHTML(i, old[i] || { start: last.start, end: last.end, pid: '' })).join('');
 }
 
-async function createShift(key) {
-  if (!shiftLoc) { alert('Bitte zuerst BLUES oder VFL wählen.'); return; }
-  const rows = [...document.querySelectorAll('#slotRows .slot')].map(r => ({
-    start: r.querySelector('.sStart').value,
-    end: r.querySelector('.sEnd').value,
-    pid: r.querySelector('.sPerson').value
-  }));
-  if (!rows.length) { alert('Bitte zuerst die Anzahl der Personen wählen.'); return; }
-  if (rows.some(r => !r.start || !r.end)) { alert('Bitte alle Zeiten ausfüllen.'); return; }
+// Cria 1 turno por linha (e atribui a pessoa, se escolhida). Devolve true se correu tudo bem.
+async function makeShifts(key, loc, rows, notifyAll, label) {
   const chosen = rows.map(r => r.pid).filter(Boolean);
-  if (new Set(chosen).size !== chosen.length) { alert('Eine Person kann nur einmal eingeteilt werden.'); return; }
-
-  const loc = shiftLoc;
   for (const r of rows) {
     const { data, error } = await sb.from('shifts')
       .insert({ location_id: loc, day: key, start_time: r.start, end_time: r.end, needed: 1, created_by: me.id })
       .select('id').single();
-    if (error) { alert(error.message); await loadAll(); return; }
+    if (error) { alert(error.message); await loadAll(); return false; }
     if (r.pid) {
       const { error: e2 } = await sb.from('shift_assignments').insert({ shift_id: data.id, profile_id: r.pid, status: 'assigned' });
-      if (e2) { alert(e2.message); await loadAll(); return; }
-      await notify([r.pid], 'Neue Schicht', `${loc} · ${key} ${r.start}–${r.end}`);
+      if (e2) { alert(e2.message); await loadAll(); return false; }
+      if (r.pid !== me.id) await notify([r.pid], 'Neue Schicht', `${loc} · ${label ? label + ' · ' : ''}${key} ${r.start}–${r.end}`);
     }
   }
-
   // Aviso a todos sobre as vagas ainda abertas (as pessoas já escolhidas receberam o seu aviso)
   const open = rows.filter(r => !r.pid);
-  if (open.length && document.getElementById('fNotifyAll').checked) {
+  if (open.length && notifyAll) {
     const others = people.filter(p => p.id !== me.id && !chosen.includes(p.id)).map(p => p.id);
     const dayTxt = parseKey(key).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' });
     const times = open.map(r => `${r.start}–${r.end}`).join(', ');
-    await notify(others, 'Wir brauchen Leute', `${loc} · ${dayTxt} · ${times} · ${open.length} Person(en) gesucht`);
+    await notify(others, 'Wir brauchen Leute', `${loc} · ${label ? label + ' · ' : ''}${dayTxt} · ${times} · ${open.length} Person(en) gesucht`);
   }
+  return true;
+}
+
+function readSlotRows(boxId) {
+  return [...document.querySelectorAll('#' + boxId + ' .slot')].map(r => ({
+    start: r.querySelector('.sStart').value,
+    end: r.querySelector('.sEnd').value,
+    pid: r.querySelector('.sPerson').value
+  }));
+}
+function checkSlotRows(rows) {
+  if (rows.some(r => !r.start || !r.end)) { alert('Bitte alle Zeiten ausfüllen.'); return false; }
+  const chosen = rows.map(r => r.pid).filter(Boolean);
+  if (new Set(chosen).size !== chosen.length) { alert('Eine Person kann nur einmal eingeteilt werden.'); return false; }
+  return true;
+}
+
+async function createShift(key) {
+  if (!shiftLoc) { alert('Bitte zuerst BLUES oder VFL wählen.'); return; }
+  const rows = readSlotRows('slotRows');
+  if (!rows.length) { alert('Bitte zuerst die Anzahl der Personen wählen.'); return; }
+  if (!checkSlotRows(rows)) return;
+  const ok = await makeShifts(key, shiftLoc, rows, document.getElementById('fNotifyAll').checked, '');
+  if (!ok) return;
   shiftLoc = null;
+  await loadAll();
+  openDay(key);
+}
+
+// Trabalhador (ou admin) assume um lugar aberto
+async function claimShift(id, key) {
+  const { error } = await sb.rpc('claim_shift', { p_shift: id });
+  if (error) {
+    const t = error.message || '';
+    alert(t.includes('shift_full') ? 'Dieser Platz ist leider schon vergeben.'
+      : t.includes('already_in') ? 'Du bist hier schon eingeteilt.'
+      : t.includes('shift_gone') ? 'Diese Schicht gibt es nicht mehr.' : t);
+  }
   await loadAll();
   openDay(key);
 }
@@ -666,10 +719,17 @@ function dayInfo(key) {
         out.push({ name: p.name, loc: s.loc, start: s.start, end: s.end, pid: p.pid, open: false });
     });
     for (let i = s.people.length; i < s.needed; i++)
-      out.push({ name: 'Offen', loc: s.loc, start: s.start, end: s.end, pid: null, open: true });
+      out.push({ name: 'Offen', loc: s.loc, start: s.start, end: s.end, pid: null, open: true, sid: s.id });
   });
   // Só o admin vê toda a gente; cada trabalhador vê apenas as próprias horas
-  const visible = isAdmin() ? out : out.filter(e => e.pid === me.id);
+  let visible = out;
+  if (!isAdmin()) {
+    visible = out.filter(e => e.pid === me.id);
+    openSlots.filter(o => o.day === key).forEach(o => {
+      for (let i = 0; i < o.free; i++)
+        visible.push({ name: 'Offen', loc: o.loc, start: o.start, end: o.end, pid: null, open: true, sid: o.sid });
+    });
+  }
   return visible.sort((a, b) => a.start.localeCompare(b.start) || a.loc.localeCompare(b.loc));
 }
 
@@ -698,6 +758,7 @@ function render() {
   renderSwaps();
   renderPlan();
   renderEvents();
+  renderEvChips();
   renderAdmin();
   renderTabbar();
 }
@@ -720,7 +781,7 @@ function dayHTML(key) {
   // ----- Aba 1: Wer arbeitet -----
   if (dayTab === 'who') {
     events.filter(v => v.day === key).forEach(v => {
-      h += `<div class="pill" style="margin-top:8px"><span class="tag" style="background:#ff375f">Event</span><span class="pn">${esc(v.title)}</span></div>`;
+      h += `<div class="pill" style="margin-top:8px">${v.location_id ? `<span class="tag ${v.location_id}">${v.location_id}</span>` : ''}<span class="tag" style="background:#ff375f">Event</span><span class="pn">${esc(v.title)}</span>${v.start_time ? `<span class="time">${v.start_time.slice(0, 5)} Uhr</span>` : ''}</div>`;
     });
     meetings.filter(m => m.day === key).forEach(m => {
       h += `<div class="pill" style="margin-top:8px"><span class="tag" style="background:var(--accent)">Meeting</span>
@@ -732,7 +793,8 @@ function dayHTML(key) {
       ? list.map(e => `<div class="pill ${e.pid === me.id ? 'me' : ''}">
           <span class="tag ${e.loc}">${e.loc}</span>
           <span class="pn ${e.open ? 'open' : ''}">${esc(e.name)}</span>
-          <span class="time">${e.start}–${e.end}</span></div>`).join('')
+          <span class="time">${e.start}–${e.end}</span>
+          ${e.open && e.sid ? `<button class="ghost" data-claim="${e.sid}" data-key="${key}" style="padding:4px 8px">Übernehmen</button>` : ''}</div>`).join('')
       : `<div class="empty">${admin ? 'An diesem Tag ist niemand eingetragen.' : 'Keine Zeiten eingetragen.'}</div>`;
     h += `</div>`;
     h += `<div class="section"><h3>Meine Zeiten</h3>
@@ -1074,20 +1136,45 @@ function renderEvents() {
   const today = iso(new Date());
   const up = events.filter(v => v.day >= today).sort((a, b) => a.day.localeCompare(b.day));
   box.innerHTML = `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.6px;font-weight:600">Kommende Veranstaltungen</h3>` +
-    (up.length ? up.map(v => `<div class="prow2"><span class="grow"><b>${esc(fmtDay(v.day))}</b><br><span style="color:var(--muted)">${esc(v.title)}</span></span>
+    (up.length ? up.map(v => `<div class="prow2">${v.location_id ? `<span class="tag ${v.location_id}">${v.location_id}</span>` : ''}<span class="grow"><b>${esc(fmtDay(v.day))}</b><br><span style="color:var(--muted)">${v.start_time ? v.start_time.slice(0, 5) + ' Uhr · ' : ''}${esc(v.title)}</span></span>
       <button class="danger" data-delevent="${v.id}">Löschen</button></div>`).join('') : '<div class="empty">Keine Veranstaltungen geplant.</div>');
+}
+function renderEvChips() {
+  const box = document.getElementById('evChips');
+  if (!box) return;
+  const q = document.getElementById('evTitle').value.trim().toLowerCase();
+  const list = eventTitles.filter(t => (!q || t.title.toLowerCase().includes(q)) && t.title.toLowerCase() !== q).slice(0, 6);
+  box.innerHTML = list.length
+    ? `<span class="lbl">Schon benutzt — antippen:</span>` + list.map(t => `<button type="button" data-evname="${t.id}">${esc(t.title)}</button>`).join('')
+    : '';
+}
+async function rememberTitle(title) {
+  const known = eventTitles.find(t => t.title.toLowerCase() === title.toLowerCase());
+  if (known) await sb.from('event_titles').update({ last_used: new Date().toISOString() }).eq('id', known.id);
+  else await sb.from('event_titles').insert({ title });
 }
 async function addEvent() {
   const m = document.getElementById('evMsg');
   const day = document.getElementById('evDay').value;
   const title = document.getElementById('evTitle').value.trim();
   m.style.color = 'var(--danger)';
+  if (!evLoc) { m.textContent = 'Bitte zuerst BLUES oder VFL wählen.'; return; }
   if (!day || !title) { m.textContent = 'Bitte Datum und Text eintragen.'; return; }
-  const { error } = await sb.from('events').insert({ day, title, created_by: me.id });
+  const rows = readSlotRows('evSlotRows');
+  if (rows.length && !checkSlotRows(rows)) return;
+  const evStart = document.getElementById('evTime').value || null;
+  const { error } = await sb.from('events').insert({ day, title, location_id: evLoc, start_time: evStart, created_by: me.id });
   if (error) { m.textContent = error.message; return; }
+  if (rows.length) {
+    const ok = await makeShifts(day, evLoc, rows, document.getElementById('evNotifyAll').checked, title);
+    if (!ok) return;
+  }
+  await rememberTitle(title);
   document.getElementById('evTitle').value = '';
+  document.getElementById('evNeeded').value = '0';
+  syncSlots('evNeeded', 'evSlotRows');
   m.style.color = 'var(--ok)';
-  m.textContent = 'Gespeichert ✓';
+  m.textContent = 'Gespeichert ✓' + (rows.length ? ' — ' + rows.length + ' Schichten angelegt' : '');
   await loadAll();
 }
 async function deleteEvent(id) {
@@ -1214,6 +1301,20 @@ document.addEventListener('click', e => {
   if (t.dataset.tab) { showTab(t.dataset.tab); return; }
   if (t.dataset.closesheet) { closeSheet(); return; }
   if (t.dataset.daytab) { dayTab = t.dataset.daytab; openSheet(dayHTML(selected)); syncSlots(); return; }
+  if (t.dataset.claim) { claimShift(t.dataset.claim, t.dataset.key); return; }
+  if (t.dataset.evloc) {
+    evLoc = t.dataset.evloc;
+    document.querySelectorAll('.bigloc .bl').forEach(b => b.classList.toggle('on', b.dataset.evloc === evLoc));
+    document.getElementById('evForm').hidden = false;
+    syncSlots('evNeeded', 'evSlotRows');
+    document.getElementById('evSave').textContent = evLoc + '-Veranstaltung speichern';
+    return;
+  }
+  if (t.dataset.evname) {
+    const hit = eventTitles.find(x => x.id === t.dataset.evname);
+    if (hit) { document.getElementById('evTitle').value = hit.title; renderEvChips(); }
+    return;
+  }
   if (t.dataset.addevent) { addEvent(); return; }
   if (t.dataset.delevent) { deleteEvent(t.dataset.delevent); return; }
   if (t.dataset.closing) { openClosing(t.dataset.closing); return; }
@@ -1246,9 +1347,16 @@ document.addEventListener('click', e => {
 
 document.getElementById('backdrop').onclick = closeSheet;
 // Mudar o número de pessoas muda o número de linhas de horário
-document.addEventListener('change', e => { if (e.target.id === 'fNeeded') syncSlots(); });
+document.addEventListener('change', e => {
+  if (e.target.id === 'evTime') {
+    const prev = e.target.dataset.prev, now = e.target.value;
+    document.querySelectorAll('#evSlotRows .sStart').forEach(i => { if (i.value === prev || !i.value) i.value = now; });
+    e.target.dataset.prev = now;
+  } if (e.target.id === 'fNeeded') syncSlots(); if (e.target.id === 'evNeeded') syncSlots('evNeeded', 'evSlotRows'); });
 document.addEventListener('input', e => {
   if (e.target.id === 'fNeeded') syncSlots();
+  else if (e.target.id === 'evNeeded') syncSlots('evNeeded', 'evSlotRows');
+  else if (e.target.id === 'evTitle') renderEvChips();
   else if (e.target.closest && e.target.closest('#closingRows')) recalcClosing();
 });
 </script>
