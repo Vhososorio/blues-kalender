@@ -1148,7 +1148,7 @@ function openDay(key) {
   syncAllSlots();
 }
 function notifKind(title) {
-  if (/fällt aus|gesucht|getauscht|geändert|Wir brauchen|Stornierung/i.test(title)) return 'red';
+  if (/fällt aus|gesucht|getauscht|geändert|Wir brauchen|Stornierung|Absage/i.test(title)) return 'red';
   if (/übernommen|angenommen|bestätigt/i.test(title)) return 'green';
   return '';
 }
@@ -1159,8 +1159,8 @@ function claimBtnHTML(n) {
   const c = n.claim;
   if (c.cancel) {
     if (!isAdmin()) return '';
-    const still = logs.some(l => l.day === c.day && l.pid === c.pid);
-    return still ? `<button class="danger" style="margin-top:10px;width:100%" data-confirmcancel="${n.id}">Stornierung bestätigen</button>`
+    const still = logs.some(l => l.day === c.day && l.pid === c.pid) || (c.sid && shifts.some(x => x.id === c.sid && x.people.some(p => p.pid === c.pid)));
+    return still ? `<button class="danger" style="margin-top:10px;width:100%" data-confirmcancel="${n.id}">Absage bestätigen</button>`
       : '<div style="color:var(--ok);font-weight:700;margin-top:8px">✓ Erledigt</div>';
   }
   const mineAlready = dayInfo(c.day).some(e => !e.open && e.pid === me.id && e.loc === c.loc && e.start === c.start);
@@ -1587,7 +1587,7 @@ function renderPlan() {
     ${upcoming ? `<div style="flex-basis:100%;display:flex;gap:8px;justify-content:flex-end">
       <button class="ghost" style="width:auto;padding:8px 14px" data-reqswap="${e.day}">Tauschen</button>
       ${isAdmin() && e.sid ? `<button class="danger" style="width:auto;padding:8px 14px" data-cancel="${e.sid}" data-key="${e.day}">Schicht absagen</button>` : ''}
-      ${!e.sid ? `<button class="danger" style="width:auto;padding:8px 14px" data-dellog="${e.day}">Absagen</button>` : ''}</div>` : ''}</div>`;
+      ${!isAdmin() ? `<button class="danger" style="width:auto;padding:8px 14px" data-absage="${e.day}" data-sid="${e.sid || ''}">Absagen</button>` : (!e.sid ? `<button class="danger" style="width:auto;padding:8px 14px" data-dellog="${e.day}">Absagen</button>` : '')}</div>` : ''}</div>`;
   const up = all.filter(e => e.day >= today);
   const past = all.filter(e => e.day < today).reverse().slice(0, 10);
   box.innerHTML = `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink)">Kommende Schichten</h3>` +
@@ -1751,6 +1751,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.del) { deleteHours(t.dataset.del); return; }
   if (t.dataset.av) { setAvail(t.dataset.key, t.dataset.av); return; }
   if (t.dataset.create) { createShift(t.dataset.create); return; }
+  if (t.dataset.absage) { requestCancel(t.dataset.absage, t.dataset.sid); return; }
   if (t.dataset.dellog) { if (isAdmin()) deleteHours(t.dataset.dellog); else requestCancel(t.dataset.dellog); return; }
   if (t.dataset.confirmcancel) { confirmCancel(t.dataset.confirmcancel); return; }
   if (t.dataset.cancel) { cancelShift(t.dataset.cancel, t.dataset.key); return; }
@@ -2102,28 +2103,36 @@ document.addEventListener('change', e => {
 });
 
 // ----- Storno: o trabalhador pede, o admin confirma -----
-async function requestCancel(key) {
-  const my = logs.find(l => l.day === key && l.pid === me.id);
+async function requestCancel(key, sid) {
+  const my = logs.find(l => l.day === key && l.pid === me.id) ||
+    (shifts.filter(x => x.day === key && x.people.some(p => p.pid === me.id)).map(x => ({ loc: x.loc, start: x.start, end: x.end, oe: x.oe }))[0]);
   if (!my) return;
-  if (!confirm('Die Stornierung muss von den Admins bestätigt werden.\nStornierung jetzt beantragen?')) return;
+  if (!sid) { const sh = shifts.find(x => x.day === key && x.people.some(p => p.pid === me.id) && !logs.some(l => l.day === key && l.pid === me.id)); if (sh) sid = sh.id; }
+  const reason = prompt('Grund für die Absage:\n(Die Admins müssen die Absage bestätigen.)');
+  if (reason === null) return;
+  if (!reason.trim()) { alert('Bitte gib einen Grund an.'); return; }
   const admins = people.filter(p => p.role === 'admin' && p.id !== me.id).map(p => p.id);
   if (!admins.length) { alert('Es ist kein Admin erreichbar.'); return; }
-  await notify(admins, '🚨 Stornierung beantragt', `${me.name} möchte stornieren: ${my.loc} · ${whenTxt(key, my)}`, false, { cancel: true, pid: me.id, day: key });
-  toast('Stornierung beantragt ✓ – ein Admin muss bestätigen');
+  await notify(admins, '🚨 Absage beantragt', `${me.name} möchte absagen: ${my.loc} · ${whenTxt(key, my)}\nGrund: ${reason.trim()}`, false, { cancel: true, pid: me.id, day: key, sid: sid || null });
+  toast('Absage gesendet ✓ – ein Admin muss bestätigen');
 }
 async function confirmCancel(nid) {
   const n = notifs.find(x => x.id === nid);
   if (!n || !n.claim || !n.claim.cancel) return;
-  const { pid, day } = n.claim;
-  const en = logs.find(l => l.day === day && l.pid === pid);
+  const { pid, day, sid } = n.claim;
+  const lg = logs.find(l => l.day === day && l.pid === pid);
+  const sh = sid ? shifts.find(x => x.id === sid && x.people.some(p => p.pid === pid)) : null;
+  const en = lg || (sh && { name: (sh.people.find(p => p.pid === pid) || {}).name, loc: sh.loc, start: sh.start, end: sh.end, oe: sh.oe });
   if (!en) { await loadAll(); openNotifs(); return; }
-  if (!confirm(`${en.name}: Termin am ${whenDay(day)} stornieren?`)) return;
-  const { error } = await sb.rpc('admin_delete_log', { p_day: day, p_profile: pid });
+  if (!confirm(`${capN(en.name || '')}: Termin am ${whenDay(day)} absagen?`)) return;
+  let error;
+  if (lg) ({ error } = await sb.rpc('admin_delete_log', { p_day: day, p_profile: pid }));
+  if (!error && sh) ({ error } = await sb.from('shift_assignments').delete().eq('shift_id', sid).eq('profile_id', pid));
   if (error) { alert(error.message); return; }
-  await notify([pid], `Dein Termin bei ${en.loc} wurde storniert`, whenTxt(day, en));
+  await notify([pid], `Deine Absage bei ${en.loc} wurde bestätigt`, whenTxt(day, en));
   await loadAll();
   openNotifs();
-  toast('Termin storniert ✓');
+  toast('Absage bestätigt ✓');
 }
 </script>
 </body>
