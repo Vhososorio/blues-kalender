@@ -42,6 +42,8 @@ input[type=time],input[type=date],input[type=number],select{-webkit-appearance:n
 .sheet-x{position:sticky;top:0;float:right;z-index:3;width:36px;height:36px;padding:0;border-radius:18px;background:var(--soft);box-shadow:none;font-size:16px;line-height:36px}
 .dtabs{display:flex;gap:6px;background:var(--bg);border-radius:12px;padding:3px;margin:4px 0 8px}
 .dtabs button{flex:1;box-shadow:none;background:transparent;color:var(--muted);font-weight:600;padding:9px 4px;font-size:14px}
+.dtabs button[data-daytab="create"]{background:rgba(36,156,71,.35)!important;color:#fff!important}
+.dtabs button[data-daytab="create"].on{background:#249c47!important}
 .dtabs button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .dot.ev{background:#ff375f}
 .locbox{border-radius:18px;padding:12px;margin-bottom:14px;border:2px solid var(--line)}
@@ -291,6 +293,7 @@ let notifs = [];
 let swaps = [];           // pedidos de troca abertos
 let events = [];          // Veranstaltung (texto livre): [{ id, day, title }]
 let dayTab = 'create';
+let editMine = null;
 let evLoc = null;
 let swapStatus = {};      // estado dos pedidos de troca referidos nos avisos
 async function loadSwapStatus() {
@@ -1051,7 +1054,15 @@ function dayHTML(key) {
     const hrs = [...Array(24).keys()].map(n => String(n).padStart(2, '0') + ':00');
     if (endSel !== '-' && endSel !== 'ende' && !hrs.includes(endSel)) hrs.push(endSel);
     const endOpts = `<option value="-" ${endSel === '-' ? 'selected' : ''}>– –</option><option value="ende" ${endSel === 'ende' ? 'selected' : ''}>bis Ende</option>` + hrs.map(t => `<option value="${t}" ${endSel === t ? 'selected' : ''}>${t}</option>`).join('');
-    h += `<div class="section"><h3>Neuen Termin eintragen</h3><div class="stack">
+    if (my && editMine !== key) {
+      h += `<div class="section"><h3>Du bist schon eingeteilt</h3><div class="stack">
+        <p class="hint" style="margin:0">Du hast an diesem Tag schon einen Termin.</p>
+        <div class="pill me"><span class="tag ${my.loc}">${my.loc}</span><span class="pn"><b>${esc(capN(me.name))}</b></span><span class="time">${rng(my)}</span></div>
+        <button class="primary" data-editmine="${key}">Termin bearbeiten</button>
+        <button class="danger" data-dellog="${key}">Termin stornieren</button>
+      </div></div>`;
+    } else
+    h += `<div class="section"><h3>${my ? 'Termin bearbeiten' : 'Neuen Termin eintragen'}</h3><div class="stack">
       <div class="pill"><span class="pn"><b>${esc(me.name)}</b></span><span class="time">${my ? rng(my) : ''}</span></div>
       <div class="bigloc" id="segLoc"><button data-loc="BLUES" class="bl BLUES ${loc === 'BLUES' ? 'on' : ''}">BLUES</button><button data-loc="VFL" class="bl VFL ${loc === 'VFL' ? 'on' : ''}">VFL</button></div>
       <div class="row2">
@@ -1059,8 +1070,8 @@ function dayHTML(key) {
         <label>Ende (optional)<select id="pEnd" data-touched="0">${endOpts}</select></label>
       </div>
       <p class="msg" id="hMsg"></p>
-      <button class="primary" data-savemine="${key}">${my ? 'Aktualisieren' : 'Speichern'}</button>
-      ${my ? `<button class="danger" data-dellog="${key}">Termin löschen</button>` : ''}
+      <button class="primary" data-savemine="${key}">${my ? 'Termin aktualisieren' : 'Termin eintragen'}</button>
+      ${my ? `<button class="danger" data-dellog="${key}">Termin stornieren</button>` : ''}
     </div></div>`;
   }
 
@@ -1119,7 +1130,7 @@ function closeSheet() {
 }
 function openDay(key) {
   const keep = openedDay === key && !document.getElementById('sheet').hidden;
-  if (!keep) { dayTab = 'create'; editPid = null; }
+  if (!keep) { dayTab = 'create'; editPid = null; editMine = null; }
   openedDay = key;
   selected = key;
   formLoc = (logs.find(l => l.day === key && l.pid === me.id) || {}).loc || formLoc;
@@ -1129,7 +1140,7 @@ function openDay(key) {
   syncAllSlots();
 }
 function notifKind(title) {
-  if (/fällt aus|gesucht|getauscht|geändert|Wir brauchen/i.test(title)) return 'red';
+  if (/fällt aus|gesucht|getauscht|geändert|Wir brauchen|Stornierung/i.test(title)) return 'red';
   if (/übernommen|angenommen|bestätigt/i.test(title)) return 'green';
   return '';
 }
@@ -1138,6 +1149,12 @@ function claimMatches(c) {
 }
 function claimBtnHTML(n) {
   const c = n.claim;
+  if (c.cancel) {
+    if (!isAdmin()) return '';
+    const still = logs.some(l => l.day === c.day && l.pid === c.pid);
+    return still ? `<button class="danger" style="margin-top:10px;width:100%" data-confirmcancel="${n.id}">Stornierung bestätigen</button>`
+      : '<div style="color:var(--ok);font-weight:700;margin-top:8px">✓ Erledigt</div>';
+  }
   const mineAlready = dayInfo(c.day).some(e => !e.open && e.pid === me.id && e.loc === c.loc && e.start === c.start);
   if (mineAlready) return '<div style="color:var(--ok);font-weight:700;margin-top:8px">✓ Du bist dabei</div>';
   if (!claimMatches(c).length) return '<div style="color:var(--muted);margin-top:8px">Alle Plätze sind vergeben.</div>';
@@ -1670,6 +1687,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.closepick) { const v = document.getElementById('clDay').value; if (v) openClosing(v); return; }
   if (t.dataset.tab) { showTab(t.dataset.tab); return; }
   if (t.dataset.closesheet) { closeSheet(); return; }
+  if (t.dataset.editmine) { editMine = t.dataset.editmine; openSheet(dayHTML(selected)); syncAllSlots(); return; }
   if (t.dataset.daytab) { dayTab = t.dataset.daytab; openSheet(dayHTML(selected)); syncAllSlots(); return; }
   if (t.dataset.claim) {
     const busy = dayInfo(t.dataset.key).some(e => !e.open && e.pid === me.id);
@@ -1725,7 +1743,8 @@ document.addEventListener('click', async e => {
   if (t.dataset.del) { deleteHours(t.dataset.del); return; }
   if (t.dataset.av) { setAvail(t.dataset.key, t.dataset.av); return; }
   if (t.dataset.create) { createShift(t.dataset.create); return; }
-  if (t.dataset.dellog) { deleteHours(t.dataset.dellog); return; }
+  if (t.dataset.dellog) { if (isAdmin()) deleteHours(t.dataset.dellog); else requestCancel(t.dataset.dellog); return; }
+  if (t.dataset.confirmcancel) { confirmCancel(t.dataset.confirmcancel); return; }
   if (t.dataset.cancel) { cancelShift(t.dataset.cancel, t.dataset.key); return; }
   if (t.dataset.unassign) { unassign(t.dataset.unassign, t.dataset.pid, t.dataset.key); return; }
   if (t.dataset.assign) { assignTo(t.dataset.assign, t.dataset.key); return; }
@@ -2073,6 +2092,31 @@ document.addEventListener('change', e => {
   if (e.target.id === 'addStart') { const en = document.getElementById('addEnd'); if (en && en.dataset.touched !== '1') en.value = e.target.value >= '18:00' ? 'ende' : '-'; }
   if (e.target.id === 'addEnd') e.target.dataset.touched = '1';
 });
+
+// ----- Storno: o trabalhador pede, o admin confirma -----
+async function requestCancel(key) {
+  const my = logs.find(l => l.day === key && l.pid === me.id);
+  if (!my) return;
+  if (!confirm('Die Stornierung muss von den Admins bestätigt werden.\nStornierung jetzt beantragen?')) return;
+  const admins = people.filter(p => p.role === 'admin' && p.id !== me.id).map(p => p.id);
+  if (!admins.length) { alert('Es ist kein Admin erreichbar.'); return; }
+  await notify(admins, '🚨 Stornierung beantragt', `${me.name} möchte stornieren: ${my.loc} · ${whenTxt(key, my)}`, false, { cancel: true, pid: me.id, day: key });
+  toast('Stornierung beantragt ✓ – ein Admin muss bestätigen');
+}
+async function confirmCancel(nid) {
+  const n = notifs.find(x => x.id === nid);
+  if (!n || !n.claim || !n.claim.cancel) return;
+  const { pid, day } = n.claim;
+  const en = logs.find(l => l.day === day && l.pid === pid);
+  if (!en) { await loadAll(); openNotifs(); return; }
+  if (!confirm(`${en.name}: Termin am ${whenDay(day)} stornieren?`)) return;
+  const { error } = await sb.rpc('admin_delete_log', { p_day: day, p_profile: pid });
+  if (error) { alert(error.message); return; }
+  await notify([pid], `Dein Termin bei ${en.loc} wurde storniert`, whenTxt(day, en));
+  await loadAll();
+  openNotifs();
+  toast('Termin storniert ✓');
+}
 </script>
 </body>
 </html>
