@@ -140,6 +140,8 @@ header .who{font-size:13px;color:var(--muted)}
 .pill:has(> .tag.BLUES),.prow2:has(> .tag.BLUES){background:rgba(10,132,255,.24);border:1px solid rgba(10,132,255,.55)}
 .pill:has(> .tag.VFL),.prow2:has(> .tag.VFL){background:rgba(255,159,10,.26);border:1px solid rgba(255,159,10,.6)}
 .prow2:has(> .tag){padding:12px;border-radius:14px;margin-bottom:6px}
+#ptr{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;justify-content:center;pointer-events:none;transform:translateY(-60px);transition:transform .15s}
+#ptr span{margin-top:calc(env(safe-area-inset-top) + 8px);background:var(--card);border:1px solid var(--line);border-radius:20px;padding:8px 16px;font-size:14px;font-weight:600;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -151,6 +153,7 @@ header .who{font-size:13px;color:var(--muted)}
   <button id="logout" hidden style="display:none">Abmelden</button>
 </header>
 
+<div id="ptr"><span id="ptrTxt">↓ Zum Aktualisieren ziehen</span></div>
 <div class="wrap">
   <section id="login" class="card login">
     <h2>Anmelden</h2>
@@ -1472,6 +1475,33 @@ document.addEventListener('input', e => {
   else if (e.target.id === 'evTitle') renderEvChips();
   else if (e.target.closest && e.target.closest('#closingRows')) recalcClosing();
 });
+
+// ----- Puxar para baixo = atualizar (dados + nova versão da app) -----
+(() => {
+  const wrap = document.querySelector('.wrap'), box = document.getElementById('ptr'), txt = document.getElementById('ptrTxt');
+  let y0 = null, d = 0, busy = false;
+  const sheetOpen = () => !document.getElementById('sheet').hidden;
+  wrap.addEventListener('touchstart', e => { y0 = (!busy && wrap.scrollTop <= 0 && !sheetOpen()) ? e.touches[0].clientY : null; d = 0; }, { passive: true });
+  wrap.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    d = e.touches[0].clientY - y0;
+    if (d > 0) {
+      box.style.transition = 'none';
+      box.style.transform = `translateY(${Math.min(d, 110) - 60}px)`;
+      txt.textContent = d > 80 ? '↑ Loslassen zum Aktualisieren' : '↓ Zum Aktualisieren ziehen';
+    }
+  }, { passive: true });
+  wrap.addEventListener('touchend', async () => {
+    if (y0 === null) return;
+    y0 = null; box.style.transition = '';
+    if (d > 80) {
+      busy = true; box.style.transform = 'translateY(0)'; txt.textContent = 'Aktualisiere …';
+      try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (_) {}
+      // recarrega a página saltando a cache => apanha a versão mais recente
+      location.replace(location.pathname + '?v=' + Date.now());
+    } else box.style.transform = 'translateY(-60px)';
+  });
+})();
 </script>
 </body>
 </html>
