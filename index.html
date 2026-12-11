@@ -606,10 +606,12 @@ async function notify(pids, title, body, needsAck = false) {
 // ----- ações -----
 async function saveMine(key) {
   const s = document.getElementById('pStart').value;
+  const ev = document.getElementById('pEnd').value;
   const m = document.getElementById('hMsg');
   if (!s) { m.textContent = 'Bitte die Beginn-Zeit eintragen.'; return; }
+  const endT = ev === '-' ? s : (ev === 'ende' ? '04:00' : ev);
   const { error } = await sb.from('work_logs').upsert(
-    { profile_id: me.id, day: key, location_id: formLoc, start_time: s, end_time: '04:00', open_end: true },
+    { profile_id: me.id, day: key, location_id: formLoc, start_time: s, end_time: endT, open_end: ev === 'ende' },
     { onConflict: 'profile_id,day' });
   if (error) { m.textContent = error.message; return; }
   await loadAll();
@@ -818,7 +820,7 @@ async function markAllRead() {
 
 // ----- vistas -----
 // Junta horas registadas e turnos do admin para um dia
-const rng = o => o.oe ? `${o.start} bis Ende` : `${o.start}–${o.end}`;
+const rng = o => o.oe ? `${o.start} bis Ende` : (o.end === o.start ? `${o.start}` : `${o.start}–${o.end}`);
 function dayInfo(key) {
   const out = [];
   logs.filter(l => l.day === key).forEach(l =>
@@ -882,7 +884,7 @@ function dayHTML(key) {
   const av = myAvail[key];
   const admin = isAdmin();
   const tabs = [];
-  tabs.push(['create', 'Erstellen']);
+  tabs.push(['create', 'Termin']);
   tabs.push(['who', 'Wer arbeitet']);
   if (admin && (parseKey(key).getDay() === 6 || meetings.some(m => m.day === key))) tabs.push(['meet', 'KV']);
   if (admin) tabs.push(['shifts', 'Schichten']);
@@ -978,11 +980,18 @@ function dayHTML(key) {
     const my = logs.find(l => l.day === key && l.pid === me.id);
     const loc = my ? my.loc : formLoc;
     const wd = d.getDay(), def = (wd === 0 || wd === 6) ? '15:00' : '17:00';
+    const startV = my ? my.start : def;
+    const endSel = my ? (my.oe ? 'ende' : (my.end === my.start ? '-' : my.end)) : (startV >= '18:00' ? 'ende' : '-');
+    const hrs = [...Array(24).keys()].map(n => String(n).padStart(2, '0') + ':00');
+    if (endSel !== '-' && endSel !== 'ende' && !hrs.includes(endSel)) hrs.push(endSel);
+    const endOpts = `<option value="-" ${endSel === '-' ? 'selected' : ''}>– –</option><option value="ende" ${endSel === 'ende' ? 'selected' : ''}>bis Ende</option>` + hrs.map(t => `<option value="${t}" ${endSel === t ? 'selected' : ''}>${t}</option>`).join('');
     h += `<div class="section"><h3>Mein Termin</h3><div class="stack">
       <div class="pill"><span class="pn"><b>${esc(me.name)}</b></span><span class="time">${my ? rng(my) : ''}</span></div>
-      <div class="seg" id="segLoc"><button data-loc="BLUES" class="${loc === 'BLUES' ? 'on' : ''}">BLUES</button><button data-loc="VFL" class="${loc === 'VFL' ? 'on' : ''}">VFL</button></div>
-      <label>Beginn<input type="time" id="pStart" value="${my ? my.start : def}"></label>
-      <p class="hint" style="margin:0">Das Ende ist offen („bis Ende“).</p>
+      <div class="bigloc" id="segLoc"><button data-loc="BLUES" class="bl BLUES ${loc === 'BLUES' ? 'on' : ''}" style="height:84px">BLUES</button><button data-loc="VFL" class="bl VFL ${loc === 'VFL' ? 'on' : ''}" style="height:84px">VFL</button></div>
+      <div class="row2">
+        <label>Beginn<input type="time" id="pStart" value="${startV}"></label>
+        <label>Ende (optional)<select id="pEnd" data-touched="0">${endOpts}</select></label>
+      </div>
       <p class="msg" id="hMsg"></p>
       <button class="primary" data-savemine="${key}">${my ? 'Aktualisieren' : 'Speichern'}</button>
       ${my ? `<button class="danger" data-dellog="${key}">Termin löschen</button>` : ''}
@@ -1697,6 +1706,16 @@ document.addEventListener('input', e => {
     nav(dy > 0 ? 'prev' : 'next');
   }, { passive: true });
 })();
+
+// Termin: Ende automatisch je nach Beginn (ab 18:00 = bis Ende, sonst – –), solange nicht von Hand geändert
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'pEnd') { t.dataset.touched = '1'; return; }
+  if (t.id === 'pStart') {
+    const en = document.getElementById('pEnd');
+    if (en && en.dataset.touched !== '1') en.value = t.value >= '18:00' ? 'ende' : '-';
+  }
+});
 </script>
 </body>
 </html>
