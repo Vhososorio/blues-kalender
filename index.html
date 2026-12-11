@@ -26,7 +26,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{height:100%;overflow:hidden;background:var(--bg);overscroll-behavior:none}
-body{margin:0 auto;max-width:520px;height:100%;height:100dvh;display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none;touch-action:pan-y;-webkit-user-select:none;user-select:none;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+body{margin:0 auto;max-width:520px;position:fixed;inset:0;width:100%;display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none;touch-action:pan-y;-webkit-user-select:none;user-select:none;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
 input,select,textarea{-webkit-user-select:text;user-select:text;font-size:16px}
 button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:11px 14px;background:var(--card);color:var(--ink);box-shadow:var(--shadow);-webkit-tap-highlight-color:transparent}
 button.primary{background:var(--accent);color:var(--accent-ink);font-weight:600;width:100%}
@@ -36,7 +36,14 @@ button.icon{width:38px;height:38px;padding:0;border-radius:19px;display:inline-f
 button.okOn{background:var(--ok);color:#fff;font-weight:600}
 button.noOn{background:var(--danger);color:#fff;font-weight:600}
 input,select{font:inherit;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);min-width:0}
-label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);min-width:0}
+input[type=time],input[type=date],input[type=number],select{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;width:100%;height:46px}
+.row2>*{min-width:0}
+.sheet-x{position:sticky;top:0;float:right;z-index:3;width:36px;height:36px;padding:0;border-radius:18px;background:var(--soft);box-shadow:none;font-size:16px;line-height:36px}
+.dtabs{display:flex;gap:6px;background:var(--bg);border-radius:12px;padding:3px;margin:4px 0 8px}
+.dtabs button{flex:1;box-shadow:none;background:transparent;color:var(--muted);font-weight:600;padding:9px 4px;font-size:14px}
+.dtabs button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+.dot.ev{background:#ff375f}
 
 header{flex:none;z-index:5;background:var(--bg);padding:max(14px,env(safe-area-inset-top)) 18px 10px;display:flex;align-items:center;gap:10px}
 header h1{font-size:22px;margin:0;flex:1;font-weight:700;letter-spacing:-.3px}
@@ -45,7 +52,7 @@ header .who{font-size:13px;color:var(--muted)}
 
 .wrap{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 14px 24px}
 .tabbar{flex:none;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
-.tabbar button{flex:1;box-shadow:none;background:transparent;color:var(--muted);padding:6px 2px;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:10px}
+.tabbar button{flex:1;min-width:0;box-shadow:none;background:transparent;color:var(--muted);padding:6px 2px;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:10px}
 .tabbar button .ti{font-size:20px;line-height:22px}
 .tabbar button.on{color:var(--accent)}
 .prow2{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);font-size:15px}
@@ -77,7 +84,7 @@ header .who{font-size:13px;color:var(--muted)}
 .legend span{display:flex;align-items:center;gap:6px}
 
 .backdrop{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:20}
-.sheet{position:fixed;left:0;right:0;bottom:0;max-height:90vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--card);border-radius:24px 24px 0 0;z-index:21;padding:10px 18px calc(30px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.15);max-width:520px;margin:0 auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:84vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--card);border-radius:24px 24px 0 0;z-index:21;padding:10px 18px calc(30px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.15);max-width:520px;margin:0 auto}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
 .sh-title{font-size:20px;margin:0 0 4px;font-weight:700;text-transform:capitalize}
 .sub{font-size:13px;color:var(--muted);margin-bottom:14px}
@@ -153,14 +160,26 @@ header .who{font-size:13px;color:var(--muted)}
           <span><i class="dot VFL"></i>VFL</span>
           <span><i class="dot open"></i>Offen</span>
           <span><i class="dot meet"></i>Versammlung</span>
+          <span><i class="dot ev"></i>Event</span>
         </div>
       </div>
       <p class="empty" style="text-align:center">Tippe auf einen Tag, um deine Zeiten einzutragen.</p>
     </div>
-    <div class="tab" id="tab-plan" hidden><div class="card" id="planBox"></div></div>
-    <div class="tab" id="tab-swap" hidden>
-      <div id="swapBox" class="card" hidden></div>
-      <div class="card" id="swapEmpty"><div class="empty">Keine offenen Tauschanfragen.<br>Zum Tauschen: Tag öffnen → „Schicht tauschen“.</div></div>
+    <div class="tab" id="tab-plan" hidden>
+      <div id="swapBox" class="card" style="margin-bottom:14px" hidden></div>
+      <div class="card" id="planBox"></div>
+    </div>
+    <div class="tab" id="tab-event" hidden>
+      <div class="card">
+        <h3 class="hint" style="text-transform:uppercase;letter-spacing:.6px;font-weight:600">Neue Veranstaltung</h3>
+        <div class="stack">
+          <label>Datum<input type="date" id="evDay"></label>
+          <label>Was ist los? (frei schreiben)<input type="text" id="evTitle" maxlength="120" placeholder="z. B. Konzert, DJ Max"></label>
+          <button class="primary" data-addevent="1">Veranstaltung speichern</button>
+          <p class="msg" id="evMsg"></p>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px" id="evList"></div>
     </div>
     <div class="tab" id="tab-admin" hidden><div class="card" id="adminBox"></div></div>
     <div class="tab" id="tab-more" hidden>
@@ -173,7 +192,7 @@ header .who{font-size:13px;color:var(--muted)}
 <nav class="tabbar" id="tabbar" hidden></nav>
 
 <div id="backdrop" class="backdrop" hidden></div>
-<div id="sheet" class="sheet" hidden><div id="sheetBody"></div></div>
+<div id="sheet" class="sheet" hidden><button class="sheet-x" data-closesheet="1" aria-label="Schließen">✕</button><div id="sheetBody"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
@@ -200,6 +219,9 @@ let logs = [];            // horas registadas: [{ pid, name, day, loc, start, en
 let myAvail = {};         // { 'YYYY-MM-DD': 'available'|'unavailable' }
 let notifs = [];
 let swaps = [];           // pedidos de troca abertos
+let events = [];          // Veranstaltung (texto livre): [{ id, day, title }]
+let dayTab = 'who';
+let openedDay = null;
 let meetings = [];        // Kellnerversammlung: [{ id, title, day, time }]
 let cur = startOfMonth(new Date());
 let selected = iso(new Date());
@@ -343,12 +365,13 @@ async function start(userId) {
   document.getElementById('who').textContent = me.name + (isAdmin() ? ' · admin' : '');
   document.getElementById('wk').innerHTML = DAYS.map(d => `<div>${d}</div>`).join('');
   await loadAll();
+  document.getElementById('evDay').value = iso(new Date());
   showTab('cal');
   refreshPushBox();
 }
 
 async function loadAll() {
-  const [pp, sh, av, nt, wl, sw, mt] = await Promise.all([
+  const [pp, sh, av, nt, wl, sw, mt, ev] = await Promise.all([
     sb.from('profiles').select('id,name').eq('active', true).order('name'),
     sb.from('shifts').select('id,location_id,day,start_time,end_time,needed,shift_assignments(profile_id,status,profiles(name))').eq('cancelled', false),
     sb.from('availability').select('day,status').eq('profile_id', me.id),
@@ -356,6 +379,7 @@ async function loadAll() {
     sb.from('work_logs').select('profile_id,day,location_id,start_time,end_time,profiles(name)'),
     sb.from('swap_requests').select('id,requester_id,day,location_id,start_time,end_time,requester:profiles!requester_id(name)').eq('status', 'open').order('day'),
     sb.from('meetings').select('id,title,day,start_time').order('day')
+    ,sb.from('events').select('id,day,title').order('day')
   ]);
   const err = pp.error || sh.error || av.error || nt.error || wl.error || sw.error || mt.error;
   if (err) { alert('Fehler beim Laden: ' + err.message); return; }
@@ -382,6 +406,7 @@ async function loadAll() {
   }));
   myAvail = Object.fromEntries((av.data || []).map(r => [r.day, r.status]));
   notifs = nt.data || [];
+  events = ev.data || [];
   swaps = mapSwaps(sw.data);
   meetings = (mt.data || []).map(r => ({ id: r.id, title: r.title, day: r.day, time: r.start_time.slice(0, 5) }));
   render();
@@ -469,7 +494,6 @@ async function takeSwap(id) {
 
 function renderSwaps() {
   const box = document.getElementById('swapBox');
-  document.getElementById('swapEmpty').hidden = swaps.length > 0;
   if (!swaps.length) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
   box.innerHTML = `<h3 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)">Offene Tauschanfragen</h3>` +
@@ -576,7 +600,7 @@ function syncSlots() {
   const box = document.getElementById('slotRows');
   const field = document.getElementById('fNeeded');
   if (!box || !field) return;
-  const n = Math.max(1, Math.min(30, parseInt(field.value, 10) || 1));
+  const n = Math.max(0, Math.min(25, parseInt(field.value, 10) || 0));
   const old = [...box.querySelectorAll('.slot')].map(r => ({
     start: r.querySelector('.sStart').value,
     end: r.querySelector('.sEnd').value,
@@ -593,7 +617,8 @@ async function createShift(key) {
     end: r.querySelector('.sEnd').value,
     pid: r.querySelector('.sPerson').value
   }));
-  if (!rows.length || rows.some(r => !r.start || !r.end)) { alert('Bitte alle Zeiten ausfüllen.'); return; }
+  if (!rows.length) { alert('Bitte zuerst die Anzahl der Personen wählen.'); return; }
+  if (rows.some(r => !r.start || !r.end)) { alert('Bitte alle Zeiten ausfüllen.'); return; }
   const chosen = rows.map(r => r.pid).filter(Boolean);
   if (new Set(chosen).size !== chosen.length) { alert('Eine Person kann nur einmal eingeteilt werden.'); return; }
 
@@ -662,7 +687,7 @@ function render() {
     const cls = ['d', d.getMonth() !== cur.getMonth() ? 'out' : '', key === selected ? 'sel' : ''].join(' ');
     cells += `<div class="${cls}" data-day="${key}">
       <span class="n ${key === today ? 'today' : ''}">${d.getDate()}</span>
-      <div class="dots">${locs.map(l => `<i class="dot ${l}"></i>`).join('')}${hasOpen ? '<i class="dot open"></i>' : ''}${meetings.some(m => m.day === key) ? '<i class="dot meet"></i>' : ''}</div>
+      <div class="dots">${locs.map(l => `<i class="dot ${l}"></i>`).join('')}${hasOpen ? '<i class="dot open"></i>' : ''}${meetings.some(m => m.day === key) ? '<i class="dot meet"></i>' : ''}${events.some(v => v.day === key) ? '<i class="dot ev"></i>' : ''}</div>
     </div>`;
   }
   document.getElementById('grid').innerHTML = cells;
@@ -672,6 +697,7 @@ function render() {
   badge.textContent = unread;
   renderSwaps();
   renderPlan();
+  renderEvents();
   renderAdmin();
   renderTabbar();
 }
@@ -681,57 +707,57 @@ function dayHTML(key) {
   const list = dayInfo(key);
   const mine = logs.find(l => l.day === key && l.pid === me.id);
   const av = myAvail[key];
+  const admin = isAdmin();
+  const tabs = [['who', 'Wer arbeitet']];
+  if (admin) tabs.push(['create', 'Erstellen']);
+  tabs.push(['swap', 'Tauschen']);
+  if (!tabs.some(t => t[0] === dayTab)) dayTab = 'who';
+
   let h = `<div class="grab"></div>
     <h2 class="sh-title">${esc(cap(d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })))}</h2>
-    <div class="sub">${isAdmin()
-      ? (list.length ? list.length + ' Person(en) eingetragen oder eingeteilt' : 'Noch niemand eingetragen')
-      : (list.length ? 'Du hast an diesem Tag Zeiten eingetragen' : 'Du hast an diesem Tag noch keine Zeiten eingetragen')}</div>`;
+    <div class="dtabs">${tabs.map(([k, lb]) => `<button data-daytab="${k}" class="${dayTab === k ? 'on' : ''}">${lb}</button>`).join('')}</div>`;
 
-  meetings.filter(m => m.day === key).forEach(m => {
-    h += `<div class="pill" style="margin-top:12px"><span class="tag" style="background:var(--accent)">Meeting</span>
-      <span class="pn">${esc(m.title)}</span><span class="time">${m.time} Uhr</span>
-      ${isAdmin() ? `<button class="danger" data-delmeeting="${m.id}" data-key="${key}">Löschen</button>` : ''}</div>`;
-  });
-
-  h += `<div class="section"><h3>${isAdmin() ? 'Wer arbeitet' : 'Mein Tag'}</h3>`;
-  h += list.length
-    ? list.map(e => `<div class="pill ${e.pid === me.id ? 'me' : ''}">
-        <span class="tag ${e.loc}">${e.loc}</span>
-        <span class="pn ${e.open ? 'open' : ''}">${esc(e.name)}</span>
-        <span class="time">${e.start}–${e.end}</span></div>`).join('')
-    : `<div class="empty">${isAdmin() ? 'An diesem Tag ist niemand eingetragen.' : 'Keine Zeiten eingetragen.'}</div>`;
-  h += `</div>`;
-
-  h += `<div class="section"><h3>Meine Zeiten</h3>
-    <div class="stack">
-      <div class="seg" id="segLoc">${LOCS.map(l => `<button data-loc="${l}" class="${formLoc === l ? 'on' : ''}">${l}</button>`).join('')}</div>
+  // ----- Aba 1: Wer arbeitet -----
+  if (dayTab === 'who') {
+    events.filter(v => v.day === key).forEach(v => {
+      h += `<div class="pill" style="margin-top:8px"><span class="tag" style="background:#ff375f">Event</span><span class="pn">${esc(v.title)}</span></div>`;
+    });
+    meetings.filter(m => m.day === key).forEach(m => {
+      h += `<div class="pill" style="margin-top:8px"><span class="tag" style="background:var(--accent)">Meeting</span>
+        <span class="pn">${esc(m.title)}</span><span class="time">${m.time} Uhr</span>
+        ${admin ? `<button class="danger" data-delmeeting="${m.id}" data-key="${key}">Löschen</button>` : ''}</div>`;
+    });
+    h += `<div class="section"><h3>${admin ? 'Wer arbeitet' : 'Mein Tag'}</h3>`;
+    h += list.length
+      ? list.map(e => `<div class="pill ${e.pid === me.id ? 'me' : ''}">
+          <span class="tag ${e.loc}">${e.loc}</span>
+          <span class="pn ${e.open ? 'open' : ''}">${esc(e.name)}</span>
+          <span class="time">${e.start}–${e.end}</span></div>`).join('')
+      : `<div class="empty">${admin ? 'An diesem Tag ist niemand eingetragen.' : 'Keine Zeiten eingetragen.'}</div>`;
+    h += `</div>`;
+    h += `<div class="section"><h3>Meine Zeiten</h3>
+      <div class="stack">
+        <div class="seg" id="segLoc">${LOCS.map(l => `<button data-loc="${l}" class="${formLoc === l ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="row2">
+          <label>Beginn<input type="time" id="hStart" value="${mine ? mine.start : '18:00'}"></label>
+          <label>Ende<input type="time" id="hEnd" value="${mine ? mine.end : '04:00'}"></label>
+        </div>
+        <button class="primary" data-save="${key}">${mine ? 'Zeiten aktualisieren' : 'Zeiten speichern'}</button>
+        ${mine ? `<button class="danger" data-del="${key}">Meine Zeiten löschen</button>` : ''}
+        <p class="msg" id="hMsg"></p>
+      </div></div>`;
+    h += `<div class="section"><h3>Meine Verfügbarkeit</h3>
       <div class="row2">
-        <label>Beginn<input type="time" id="hStart" value="${mine ? mine.start : '18:00'}"></label>
-        <label>Ende<input type="time" id="hEnd" value="${mine ? mine.end : '04:00'}"></label>
-      </div>
-      <button class="primary" data-save="${key}">${mine ? 'Zeiten aktualisieren' : 'Zeiten speichern'}</button>
-      ${mine ? `<button class="danger" data-del="${key}">Meine Zeiten löschen</button>` : ''}
-      <p class="msg" id="hMsg"></p>
-    </div></div>`;
-
-  if (list.some(e => e.pid === me.id)) {
-    const openSwap = swaps.find(s => s.rid === me.id && s.day === key);
-    h += `<div class="section"><h3>Schicht tauschen</h3>` + (openSwap
-      ? `<div class="pill"><span class="pn">Tausch angefragt — warte auf eine Antwort.</span>
-           <button class="danger" data-cancelswap="${openSwap.id}" data-key="${key}">Zurückziehen</button></div>`
-      : `<button data-reqswap="${key}" style="width:100%">Schicht tauschen</button>`) + `</div>`;
+        <button class="${av === 'available' ? 'okOn' : ''}" data-av="available" data-key="${key}">Kann</button>
+        <button class="${av === 'unavailable' ? 'noOn' : ''}" data-av="unavailable" data-key="${key}">Kann nicht</button>
+      </div></div>`;
+    if (admin) h += `<div class="section"><button class="primary" data-closing="${key}">Tagesabschluss</button></div>`;
   }
 
-  h += `<div class="section"><h3>Meine Verfügbarkeit</h3>
-    <div class="row2">
-      <button class="${av === 'available' ? 'okOn' : ''}" data-av="available" data-key="${key}">Kann</button>
-      <button class="${av === 'unavailable' ? 'noOn' : ''}" data-av="unavailable" data-key="${key}">Kann nicht</button>
-    </div></div>`;
-
-  if (isAdmin()) {
+  // ----- Aba 2 (só admin): Erstellen -----
+  if (dayTab === 'create' && admin) {
     const dayShifts = shifts.filter(s => s.day === key);
-    h += `<div class="section"><button class="primary" data-closing="${key}">Tagesabschluss</button></div>`;
-    h += `<div class="section"><h3>Admin · Schichten</h3>`;
+    if (dayShifts.length) h += `<div class="section"><h3>Schichten an diesem Tag</h3>`;
     dayShifts.forEach(s => {
       const notIn = people.filter(p => !s.people.some(x => x.pid === p.id));
       h += `<div class="pill" style="display:block">
@@ -744,19 +770,33 @@ function dayHTML(key) {
           <button class="ghost" data-assign="${s.id}" data-key="${key}">Hinzufügen</button></div>` : ''}
       </div>`;
     });
-    h += `<div class="stack" style="margin-top:12px">
-      <div style="font-size:13px;color:var(--muted)">Neue Schicht — zuerst den Ort wählen:</div>
+    if (dayShifts.length) h += `</div>`;
+    h += `<div class="section"><h3>Neue Schicht</h3><div class="stack">
+      <div style="font-size:13px;color:var(--muted)">1. Ort wählen</div>
       <div class="seg" id="segShiftLoc">${LOCS.map(l => `<button data-sloc="${l}">${l}</button>`).join('')}</div>
-      <label>Benötigte Personen<input type="number" id="fNeeded" min="1" max="30" value="2"></label>
+      <label>2. Benötigte Personen<select id="fNeeded">${[...Array(26).keys()].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
       <div id="slotRows" class="stack"></div>
-      <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="fNotifyAll" checked style="width:auto"> Alle Mitarbeiter benachrichtigen</label>
+      <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="fNotifyAll" checked style="width:auto;height:auto"> Alle Mitarbeiter benachrichtigen</label>
       <button class="primary" data-create="${key}">Schicht erstellen</button>
     </div></div>`;
-    h += `<div class="section"><h3>Admin · Kellnerversammlung</h3>
+    h += `<div class="section"><h3>Kellnerversammlung</h3>
       <div class="row2">
         <label>Uhrzeit<input type="time" id="mTime" value="13:30"></label>
-        <div style="align-self:end"><button class="primary" data-createmeeting="${key}">Versammlung anlegen</button></div>
+        <div style="align-self:end"><button class="primary" data-createmeeting="${key}">Anlegen</button></div>
       </div></div>`;
+  }
+
+  // ----- Aba 3: Tauschen -----
+  if (dayTab === 'swap') {
+    const onShift = list.some(e => e.pid === me.id);
+    const openSwap = swaps.find(s => s.rid === me.id && s.day === key);
+    h += `<div class="section"><h3>Schicht tauschen</h3>`;
+    if (!onShift) h += `<div class="empty">Du bist an diesem Tag nicht eingeteilt. Zum Tauschen musst du an dem Tag eine Schicht haben.</div>`;
+    else if (openSwap) h += `<div class="pill"><span class="pn">Tausch angefragt — warte auf eine Antwort.</span>
+        <button class="danger" data-cancelswap="${openSwap.id}" data-key="${key}">Zurückziehen</button></div>`;
+    else h += `<div class="empty" style="margin-bottom:10px">Du kannst deine Schicht jemand anderem anbieten. Wer sie übernimmt, bekommt sie.</div>
+        <button class="primary" data-reqswap="${key}">Schicht zum Tausch anbieten</button>`;
+    h += `</div>`;
   }
   return h;
 }
@@ -767,10 +807,15 @@ function openSheet(html) {
   document.getElementById('backdrop').hidden = false;
 }
 function closeSheet() {
+  openedDay = null;
+  document.getElementById('sheet').style.transform = '';
   document.getElementById('sheet').hidden = true;
   document.getElementById('backdrop').hidden = true;
 }
 function openDay(key) {
+  const keep = openedDay === key && !document.getElementById('sheet').hidden;
+  if (!keep) dayTab = 'who';
+  openedDay = key;
   selected = key;
   formLoc = (logs.find(l => l.day === key && l.pid === me.id) || {}).loc || formLoc;
   shiftLoc = null;
@@ -1022,11 +1067,57 @@ async function refreshPushBox() {
     <button class="primary" data-enablepush="1">Benachrichtigungen aktivieren</button>`);
 }
 
+// ----- Veranstaltung (texto livre, só admin cria) -----
+function renderEvents() {
+  const box = document.getElementById('evList');
+  if (!me || !box) return;
+  const today = iso(new Date());
+  const up = events.filter(v => v.day >= today).sort((a, b) => a.day.localeCompare(b.day));
+  box.innerHTML = `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.6px;font-weight:600">Kommende Veranstaltungen</h3>` +
+    (up.length ? up.map(v => `<div class="prow2"><span class="grow"><b>${esc(fmtDay(v.day))}</b><br><span style="color:var(--muted)">${esc(v.title)}</span></span>
+      <button class="danger" data-delevent="${v.id}">Löschen</button></div>`).join('') : '<div class="empty">Keine Veranstaltungen geplant.</div>');
+}
+async function addEvent() {
+  const m = document.getElementById('evMsg');
+  const day = document.getElementById('evDay').value;
+  const title = document.getElementById('evTitle').value.trim();
+  m.style.color = 'var(--danger)';
+  if (!day || !title) { m.textContent = 'Bitte Datum und Text eintragen.'; return; }
+  const { error } = await sb.from('events').insert({ day, title, created_by: me.id });
+  if (error) { m.textContent = error.message; return; }
+  document.getElementById('evTitle').value = '';
+  m.style.color = 'var(--ok)';
+  m.textContent = 'Gespeichert ✓';
+  await loadAll();
+}
+async function deleteEvent(id) {
+  if (!confirm('Veranstaltung löschen?')) return;
+  const { error } = await sb.from('events').delete().eq('id', id);
+  if (error) { alert(error.message); return; }
+  await loadAll();
+}
+
+// Folha do dia: arrastar para baixo fecha
+(function () {
+  const sh = document.getElementById('sheet');
+  let y0 = null, dy = 0;
+  sh.addEventListener('touchstart', e => { y0 = sh.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  sh.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy > 0 && sh.scrollTop <= 0) sh.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  sh.addEventListener('touchend', () => {
+    if (y0 !== null && dy > 90) closeSheet(); else sh.style.transform = '';
+    y0 = null; dy = 0;
+  });
+})();
+
 // ----- Abas (navegação em baixo) -----
 let curTab = 'cal';
 function tabList() {
-  const t = [['cal', '📅', 'Kalender'], ['plan', '🗓️', 'Mein Plan'], ['swap', '🔄', 'Tausch']];
-  if (isAdmin()) t.push(['admin', '🛠️', 'Verwaltung']);
+  const t = [['cal', '📅', 'Kalender'], ['plan', '🗓️', 'Mein Plan']];
+  if (isAdmin()) { t.unshift(['event', '🎤', 'Veranstaltung']); t.push(['admin', '🛠️', 'Verwaltung']); }
   t.push(['more', '⚙️', 'Mehr']);
   return t;
 }
@@ -1036,12 +1127,12 @@ function renderTabbar() {
   if (!me) return;
   const swapN = swaps.filter(s => s.rid !== me.id).length;
   bar.innerHTML = tabList().map(([k, ic, lb]) =>
-    `<button data-tab="${k}" class="${k === curTab ? 'on' : ''}"><span class="ti">${ic}</span>${lb}${k === 'swap' && swapN ? ` (${swapN})` : ''}</button>`).join('');
+    `<button data-tab="${k}" class="${k === curTab ? 'on' : ''}"><span class="ti">${ic}</span>${lb}${k === 'plan' && swapN ? ` (${swapN})` : ''}</button>`).join('');
 }
 function showTab(k) {
   if (!tabList().some(t => t[0] === k)) k = 'cal';
   curTab = k;
-  ['cal', 'plan', 'swap', 'admin', 'more'].forEach(n => { document.getElementById('tab-' + n).hidden = n !== k; });
+  ['event', 'cal', 'plan', 'admin', 'more'].forEach(n => { document.getElementById('tab-' + n).hidden = n !== k; });
   document.querySelector('.wrap').scrollTop = 0;
   renderTabbar();
 }
@@ -1121,6 +1212,10 @@ document.addEventListener('click', e => {
     return;
   }
   if (t.dataset.tab) { showTab(t.dataset.tab); return; }
+  if (t.dataset.closesheet) { closeSheet(); return; }
+  if (t.dataset.daytab) { dayTab = t.dataset.daytab; openSheet(dayHTML(selected)); syncSlots(); return; }
+  if (t.dataset.addevent) { addEvent(); return; }
+  if (t.dataset.delevent) { deleteEvent(t.dataset.delevent); return; }
   if (t.dataset.closing) { openClosing(t.dataset.closing); return; }
   if (t.dataset.backday) { openDay(t.dataset.backday); return; }
   if (t.dataset.addcrow) { addClosingRow(); return; }
@@ -1151,6 +1246,7 @@ document.addEventListener('click', e => {
 
 document.getElementById('backdrop').onclick = closeSheet;
 // Mudar o número de pessoas muda o número de linhas de horário
+document.addEventListener('change', e => { if (e.target.id === 'fNeeded') syncSlots(); });
 document.addEventListener('input', e => {
   if (e.target.id === 'fNeeded') syncSlots();
   else if (e.target.closest && e.target.closest('#closingRows')) recalcClosing();
