@@ -228,6 +228,11 @@ header .who{font-size:13px;color:var(--muted)}
     <div class="tab" id="tab-closing" hidden><div class="card" id="closeBox"></div></div>
     <div class="tab" id="tab-more" hidden>
       <div id="pushBox" class="card" hidden></div>
+      <div class="card" style="margin-top:14px" id="feedBox">
+        <h3 style="margin:0 0 6px">Kalender-Abo</h3>
+        <p class="hint">Deine Schichten erscheinen automatisch im Kalender deines Handys (schreibgeschützt, Aktualisierung nach einiger Zeit).</p>
+        <div id="feedBody"></div>
+      </div>
       <div class="card" style="margin-top:14px" id="calBox">
         <h3 style="margin:0 0 6px">Kalender-Import (Test)</h3>
         <p class="hint">Füge den Link deines privaten Kalenders ein (iCloud, Google oder Outlook). Termine mit „Blues“ oder „VFL“ im Titel werden gefunden.</p>
@@ -438,6 +443,7 @@ async function start(userId) {
   document.getElementById('wk').innerHTML = DAYS.map(d => `<div>${d}</div>`).join('');
   await loadAll();
   if (window.calAutoSync) window.calAutoSync();
+  if (window.renderFeed) window.renderFeed();
   document.getElementById('evDay').value = iso(new Date());
   document.getElementById('evNeeded').innerHTML = [...Array(26).keys()].map(n => `<option value="${n}">${n}</option>`).join('');
   syncSlots('evNeeded', 'evSlotRows');
@@ -1667,7 +1673,7 @@ document.addEventListener('input', e => {
       const { data, error } = await sb.functions.invoke('sync-calendar', { body: { url } });
       if (error || !data || data.error) return;
       const mine = new Set(logs.filter(l => l.pid === me.id).map(l => l.day));
-      const rows = (data.events || []).filter(f => !mine.has(f.day)).map(f => ({ profile_id: me.id, day: f.day, location_id: f.loc, start_time: f.start, end_time: '04:00', open_end: true }));
+      const rows = (data.events || []).filter(f => !mine.has(f.day)).map(f => ({ profile_id: me.id, day: f.day, location_id: f.loc, start_time: f.start, end_time: '04:00', open_end: true, source: 'calendar' }));
       if (!rows.length) return;
       const { error: e2 } = await sb.from('work_logs').upsert(rows, { onConflict: 'profile_id,day' });
       if (e2) return;
@@ -1691,7 +1697,7 @@ document.addEventListener('input', e => {
       + '<button class="primary" id="calImport" style="margin-top:10px">Diese Termine importieren</button>';
     document.getElementById('calImport').addEventListener('click', async () => {
       const mine = new Set(logs.filter(l => l.pid === me.id).map(l => l.day));
-      const rows = found.filter(f => !mine.has(f.day)).map(f => ({ profile_id: me.id, day: f.day, location_id: f.loc, start_time: f.start, end_time: '04:00', open_end: true }));
+      const rows = found.filter(f => !mine.has(f.day)).map(f => ({ profile_id: me.id, day: f.day, location_id: f.loc, start_time: f.start, end_time: '04:00', open_end: true, source: 'calendar' }));
       if (!rows.length) { toast('Alle Tage haben schon einen Eintrag'); return; }
       const { error: e2 } = await sb.from('work_logs').upsert(rows, { onConflict: 'profile_id,day' });
       if (e2) { toast('Fehler: ' + e2.message); return; }
@@ -1728,6 +1734,40 @@ document.addEventListener('change', e => {
     if (en && en.dataset.touched !== '1') en.value = t.value >= '18:00' ? 'ende' : '-';
   }
 });
+
+// ----- Kalender-Abo (Caminho A): link iCal secreto por pessoa -----
+(function () {
+  const body = document.getElementById('feedBody');
+  if (!body) return;
+  const BASE = 'emwiosrsvwrnzjxtqzdt.supabase.co/functions/v1/calendar-feed?t=';
+  const rnd = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
+  async function render() {
+    if (!me) return;
+    const { data } = await sb.from('calendar_feeds').select('token').eq('profile_id', me.id).maybeSingle();
+    if (!data) {
+      body.innerHTML = '<button class="primary" id="feedOn">Mit Kalender verbinden</button>';
+      document.getElementById('feedOn').onclick = async () => {
+        const { error } = await sb.from('calendar_feeds').insert({ profile_id: me.id, token: rnd() });
+        if (error) { toast('Fehler: ' + error.message); return; }
+        render();
+      };
+      return;
+    }
+    const web = 'webcal://' + BASE + data.token, https = 'https://' + BASE + data.token;
+    body.innerHTML = `<a href="${web}" style="display:block;text-align:center;padding:14px;border-radius:14px;background:var(--accent);color:#fff;font-weight:700;text-decoration:none">Im Kalender abonnieren</a>
+      <button class="ghost" id="feedCopy" style="margin-top:10px">Link kopieren</button>
+      <p class="hint" style="margin-top:10px">iPhone: auf „Im Kalender abonnieren“ tippen und bestätigen. Android: Link kopieren und am Computer in Google Kalender unter „Per URL hinzufügen“ einfügen.</p>
+      <button class="danger" id="feedNew">Neuen Link erzeugen (alter Link wird ungültig)</button>`;
+    document.getElementById('feedCopy').onclick = async () => { try { await navigator.clipboard.writeText(https); toast('Link kopiert ✓'); } catch (e) { prompt('Link kopieren:', https); } };
+    document.getElementById('feedNew').onclick = async () => {
+      if (!confirm('Alten Link ungültig machen und einen neuen erzeugen?')) return;
+      const { error } = await sb.from('calendar_feeds').update({ token: rnd() }).eq('profile_id', me.id);
+      if (error) { toast('Fehler: ' + error.message); return; }
+      render();
+    };
+  }
+  window.renderFeed = render;
+})();
 </script>
 </body>
 </html>
