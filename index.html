@@ -265,8 +265,8 @@ let swapStatus = {};      // estado dos pedidos de troca referidos nos avisos
 async function loadSwapStatus() {
   const ids = notifs.map(n => n.ref_id).filter(Boolean);
   if (!ids.length) return;
-  const { data } = await sb.from('swap_requests').select('id,status').in('id', ids);
-  swapStatus = Object.fromEntries((data || []).map(r => [r.id, r.status]));
+  const { data } = await sb.from('swap_requests').select('id,status,acc:profiles!accepted_by(name)').in('id', ids);
+  swapStatus = Object.fromEntries((data || []).map(r => [r.id, { st: r.status, who: r.acc ? r.acc.name : '' }]));
 }
 let shiftTitles = {};     // só admin: { shift_id: nome opcional }
 let openSlots = [];       // lugares livres visíveis ao trabalhador: [{ sid, day, loc, start, end, free }]
@@ -624,7 +624,7 @@ async function cancelShift(id, key) {
   if (!s || !confirm('Diese Schicht absagen?')) return;
   const { error } = await sb.from('shifts').update({ cancelled: true }).eq('id', id);
   if (error) { alert(error.message); return; }
-  await notify(s.people.map(p => p.pid).filter(id => id !== me.id), 'Deine Schicht fällt aus', `${s.loc} · ${s.day} ${s.start}–${s.end} · Bitte bestätigen.`, true);
+  await notify(s.people.map(p => p.pid).filter(id => id !== me.id), '🚨 Deine Schicht fällt aus', `${s.loc} · ${s.day} ${s.start}–${s.end} · Bitte bestätigen.`, true);
   await loadAll();
   if (!document.getElementById('sheet').hidden) openDay(key); else toast('Schicht abgesagt ✓');
 }
@@ -633,7 +633,7 @@ async function unassign(sid, pid, key) {
   const s = shifts.find(x => x.id === sid);
   const { error } = await sb.from('shift_assignments').delete().eq('shift_id', sid).eq('profile_id', pid);
   if (error) { alert(error.message); return; }
-  if (s) await notify([pid], 'Deine Schicht fällt aus', `${s.loc} · ${s.day} ${s.start}–${s.end} · Bitte bestätigen.`, true);
+  if (s) await notify([pid], '🚨 Deine Schicht fällt aus', `${s.loc} · ${s.day} ${s.start}–${s.end} · Bitte bestätigen.`, true);
   await loadAll();
   openDay(key);
 }
@@ -970,17 +970,30 @@ function openDay(key) {
   openSheet(dayHTML(key));
   syncAllSlots();
 }
+function notifKind(title) {
+  if (/fällt aus|gesucht/i.test(title)) return 'red';
+  if (/übernommen|angenommen|bestätigt/i.test(title)) return 'green';
+  return '';
+}
 function openNotifs() {
   const list = notifs.length
-    ? notifs.map(n => `<div class="pill" style="display:block">
-        <b>${esc(n.title)}</b>${n.read_at ? '' : ' <span style="color:var(--accent)">●</span>'}
-        <div class="time">${esc(n.body || '')}</div>
+    ? notifs.map(n => {
+      const k = notifKind(n.title || '');
+      const col = k === 'red' ? '#ff6961' : k === 'green' ? '#30d158' : '';
+      const bg = k === 'red' ? 'background:rgba(255,69,58,.14);border:1px solid rgba(255,69,58,.55);' : k === 'green' ? 'background:rgba(48,209,88,.13);border:1px solid rgba(48,209,88,.5);' : '';
+      const ttl = (k === 'red' && !/^🚨/.test(n.title) ? '🚨 ' : k === 'green' && !/^✅/.test(n.title) ? '✅ ' : '') + n.title;
+      const sw = n.ref_id ? swapStatus[n.ref_id] : null;
+      const closedTxt = sw ? ({ accepted: `✅ Übernommen von ${esc(sw.who || 'einem Kollegen')}`, cancelled: 'Der Tausch wurde zurückgezogen.', released: 'Vom Admin freigegeben.' }[sw.st] || 'Nicht mehr offen.') : 'Nicht mehr offen.';
+      return `<div class="pill" style="display:block;${bg}">
+        <b style="${col ? `color:${col};font-size:17px` : ''}">${esc(ttl)}</b>${n.read_at ? '' : ' <span style="color:var(--accent)">●</span>'}
+        <div class="time" style="${col ? 'color:var(--ink)' : ''}">${esc(n.body || '')}</div>
         <div class="time">${new Date(n.created_at).toLocaleString('de-DE')}</div>
-        ${n.ref_id && n.title === 'Schichttausch gesucht' ? (swaps.some(x => x.id === n.ref_id && x.rid !== me.id)
+        ${n.ref_id && /Schichttausch gesucht/.test(n.title) ? (swaps.some(x => x.id === n.ref_id && x.rid !== me.id)
           ? `<button class="primary" style="margin-top:8px" data-takeswap="${n.ref_id}">Übernehmen</button>`
-          : `<div style="color:var(--muted);margin-top:6px">${{ accepted: 'Schon von einem Kollegen übernommen.', cancelled: 'Der Tausch wurde zurückgezogen.', released: 'Vom Admin freigegeben.' }[swapStatus[n.ref_id]] || 'Nicht mehr offen.'}</div>`) : ''}
+          : `<div style="color:${sw && sw.st === 'accepted' ? '#30d158;font-weight:700' : 'var(--muted)'};margin-top:6px">${closedTxt}</div>`) : ''}
         ${n.needs_ack ? (n.ack_at ? '<div style="color:var(--ok);font-weight:700;margin-top:6px">✓ Bestätigt</div>'
-          : `<button class="primary" style="margin-top:8px" data-ack="${n.id}">Bestätigen</button>`) : ''}</div>`).join('')
+          : `<button class="primary" style="margin-top:8px" data-ack="${n.id}">Bestätigen</button>`) : ''}</div>`;
+    }).join('')
     : '<div class="empty">Keine Benachrichtigungen.</div>';
   openSheet(`<div class="grab"></div><h2 class="sh-title">Benachrichtigungen</h2><div class="section">${list}</div>
     <button class="primary" style="margin-top:14px" data-markread="1">Alle als gelesen markieren</button>
