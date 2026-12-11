@@ -128,6 +128,8 @@ header .who{font-size:13px;color:var(--muted)}
 .pill .pn{flex:1;font-weight:500}
 .grip{display:flex;align-items:center;justify-content:center;width:34px;height:34px;color:var(--muted);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;flex:none}
 .grip svg{width:18px;height:18px;fill:currentColor;pointer-events:none}
+.editbox{animation:editOpen .3s ease-out both;transform-origin:top}
+@keyframes editOpen{from{opacity:0;transform:translateY(-10px) scaleY(.9)}to{opacity:1;transform:none}}
 .pill.droptarget{box-shadow:inset 0 0 0 3px var(--accent)}
 .pill .pn.open{color:var(--muted);font-style:italic}
 .pill .time{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -917,7 +919,7 @@ const endOptsFor = sel => {
 const locBtns = (cur, attr) => `<div class="bigloc">${LOCS.map(l => `<button ${attr}="${l}" class="bl ${l} ${cur === l ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 function editorHTML(e, key) {
   const endSel = e.oe ? 'ende' : (e.end === e.start ? '-' : e.end);
-  return `<div class="card" style="margin:-2px 0 12px;padding:12px;border:1px solid var(--line)">
+  return `<div class="editbox" style="flex-basis:100%;margin-top:4px;padding-top:12px;border-top:1px solid rgba(127,127,127,.4)">
     <div id="edLoc">${locBtns(edLoc, 'data-edloc')}</div>
     <div class="row2" style="margin-top:10px"><label>Beginn<input type="time" id="edStart" value="${e.start}"></label>
       <label>Ende (optional)<select id="edEnd">${endOptsFor(endSel)}</select></label></div>
@@ -970,7 +972,7 @@ function dayHTML(key) {
           ${admin && !e.open ? `<span class="grip" title="Ziehen zum Tauschen"><svg viewBox="0 0 18 18"><circle cx="6" cy="3" r="1.6"/><circle cx="12" cy="3" r="1.6"/><circle cx="6" cy="9" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="6" cy="15" r="1.6"/><circle cx="12" cy="15" r="1.6"/></svg></span>` : ''}
           <span class="pn" style="min-width:90px;font-size:20px;font-weight:700">${esc(e.name)}${e.guest ? ' <span style="font-size:12px;font-weight:600;color:var(--muted)">(extern)</span>' : ''}${shiftTitles[e.sid] ? `<br><span style="font-weight:400;color:var(--muted);font-size:14px">${esc(shiftTitles[e.sid])}</span>` : ''}</span>
           <span class="time" style="font-size:16px;font-weight:700;color:var(--ink);white-space:nowrap">${rng(e)}</span>
-          ${admin && !e.open ? `<div style="flex-basis:100%;display:flex;justify-content:flex-end;gap:8px"><button class="ghost" style="width:auto;padding:6px 12px;font-size:14px" data-edit="${e.pid}" data-sid="${e.sid || ''}">✎ Bearbeiten</button>${e.sid ? `<button class="danger" style="width:auto;padding:6px 12px;font-size:13px" data-cancel="${e.sid}" data-key="${key}">Schicht absagen</button>` : ''}</div>` : ''}</div>${admin && editPid === e.pid ? editorHTML(e, key) : ''}`;
+          ${admin && !e.open ? `<div style="flex-basis:100%;display:flex;justify-content:flex-end;gap:8px"><button class="ghost" style="width:auto;padding:6px 12px;font-size:14px" data-edit="${e.pid}" data-sid="${e.sid || ''}">✎ Bearbeiten</button>${e.sid ? `<button class="danger" style="width:auto;padding:6px 12px;font-size:13px" data-cancel="${e.sid}" data-key="${key}">Schicht absagen</button>` : ''}</div>` : ''}${admin && editPid === e.pid ? editorHTML(e, key) : ''}</div>`;
     if (working.length) {
       h += LOCS.map(l => {
         const g = working.filter(e => e.loc === l);
