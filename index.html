@@ -104,6 +104,7 @@ header .who{font-size:13px;color:var(--muted)}
 .n.today{background:var(--accent);color:#fff;font-weight:700}
 .dots{display:flex;gap:3px;height:6px;align-items:center}
 .dot{width:5px;height:5px;border-radius:50%;display:inline-block}
+.waitbox{flex-basis:100%;margin:6px 0 2px;padding:9px 12px;border-radius:10px;background:rgba(255,159,10,.16);border:1px solid rgba(255,159,10,.55);color:#ffb340;font-weight:600;font-size:14px}
 .dot.BLUES{background:var(--blues)}
 .dot.VFL{background:var(--vfl)}
 .dot.open{background:var(--muted)}
@@ -295,6 +296,7 @@ let swaps = [];           // pedidos de troca abertos
 let events = [];          // Veranstaltung (texto livre): [{ id, day, title }]
 let dayTab = 'create';
 let editMine = null;
+let cancelReqs = [];
 let roster = [];
 let evLoc = null;
 let swapStatus = {};      // estado dos pedidos de troca referidos nos avisos
@@ -470,6 +472,7 @@ async function start(userId) {
 }
 
 async function loadAll() {
+  { const cr = await sb.from('cancel_requests').select('profile_id,day').eq('profile_id', me.id); cancelReqs = (cr.data || []).map(x => x.day); }
   if (me && me.role !== 'admin') {
     const r = await sb.rpc('day_roster');
     roster = (r.data || []).map(x => ({ name: capN(x.name), loc: x.location_id, day: x.day, start: x.start_time.slice(0, 5), end: x.end_time.slice(0, 5), oe: !!x.open_end, pid: x.profile_id, open: false, sid: x.shift_id || '' }));
@@ -575,6 +578,7 @@ function swapErr(error) {
 }
 
 async function requestSwap(key) {
+  if (swaps.some(x => x.rid === me.id && x.day === key)) { toast('Du hast schon einen Tausch angefragt.'); return; }
   if (!confirm('Schichttausch anfragen? Alle Kollegen werden benachrichtigt.')) return;
   const { error } = await sb.rpc('request_swap', { p_day: key });
   if (error) { alert(swapErr(error)); return; }
@@ -1066,8 +1070,8 @@ function dayHTML(key) {
       h += `<div class="section"><h3>Du bist schon eingeteilt</h3><div class="stack">
         <p class="hint" style="margin:0">Du hast an diesem Tag schon einen Termin.</p>
         <div class="pill me"><span class="tag ${my.loc}">${my.loc}</span><span class="pn"><b>${esc(capN(me.name))}</b></span><span class="time">${rng(my)}</span></div>
-        <button class="primary" data-editmine="${key}">Termin bearbeiten</button>
-        <button class="danger" data-dellog="${key}">Termin stornieren</button>
+        ${cancelReqs.includes(key) ? '<div class="waitbox">⏳ Absage gesendet – wartet auf die Bestätigung der Admins.</div>' : `<button class="primary" data-editmine="${key}">Termin bearbeiten</button>
+        <button class="danger" data-dellog="${key}">Termin stornieren</button>`}
       </div></div>`;
     } else
     h += `<div class="section"><h3>${my ? 'Termin bearbeiten' : 'Neuen Termin eintragen'}</h3><div class="stack">
@@ -1584,7 +1588,9 @@ function renderPlan() {
   const all = Object.values(mine).sort((a, b) => a.day.localeCompare(b.day));
   const row = (e, upcoming) => `<div class="prow2" data-day="${e.day}" style="cursor:pointer;flex-wrap:wrap"><span class="tag ${e.loc}">${e.loc}</span>
     <span class="grow"><b>${esc(fmtDay(e.day))}</b>${shiftTitles[e.sid] ? `<br><span style="color:var(--muted)">${esc(shiftTitles[e.sid])}</span>` : ''}</span><span class="time" style="color:var(--muted)">${rng(e)}</span>
-    ${upcoming ? `<div style="flex-basis:100%;display:flex;gap:8px;justify-content:flex-end">
+    ${upcoming && !isAdmin() && cancelReqs.includes(e.day) ? `<div class="waitbox">⏳ Absage gesendet – wartet auf die Bestätigung der Admins.</div>` : ''}
+    ${upcoming && !isAdmin() && !cancelReqs.includes(e.day) && swaps.some(x => x.rid === me.id && x.day === e.day) ? `<div class="waitbox">⏳ Tausch angefragt – wartet auf eine Person, die übernimmt.</div>` : ''}
+    ${upcoming && !(!isAdmin() && (cancelReqs.includes(e.day) || swaps.some(x => x.rid === me.id && x.day === e.day))) ? `<div style="flex-basis:100%;display:flex;gap:8px;justify-content:flex-end">
       <button class="ghost" style="width:auto;padding:8px 14px" data-reqswap="${e.day}">Tauschen</button>
       ${isAdmin() && e.sid ? `<button class="danger" style="width:auto;padding:8px 14px" data-cancel="${e.sid}" data-key="${e.day}">Schicht absagen</button>` : ''}
       ${!isAdmin() ? `<button class="danger" style="width:auto;padding:8px 14px" data-absage="${e.day}" data-sid="${e.sid || ''}">Absagen</button>` : (!e.sid ? `<button class="danger" style="width:auto;padding:8px 14px" data-dellog="${e.day}">Absagen</button>` : '')}</div>` : ''}</div>`;
@@ -2108,13 +2114,19 @@ async function requestCancel(key, sid) {
     (shifts.filter(x => x.day === key && x.people.some(p => p.pid === me.id)).map(x => ({ loc: x.loc, start: x.start, end: x.end, oe: x.oe }))[0]);
   if (!my) return;
   if (!sid) { const sh = shifts.find(x => x.day === key && x.people.some(p => p.pid === me.id) && !logs.some(l => l.day === key && l.pid === me.id)); if (sh) sid = sh.id; }
+  if (cancelReqs.includes(key)) { toast('Du hast schon abgesagt – warte auf die Admins.'); return; }
   const reason = prompt('Grund für die Absage:\n(Die Admins müssen die Absage bestätigen.)');
   if (reason === null) return;
   if (!reason.trim()) { alert('Bitte gib einen Grund an.'); return; }
   const admins = people.filter(p => p.role === 'admin' && p.id !== me.id).map(p => p.id);
   if (!admins.length) { alert('Es ist kein Admin erreichbar.'); return; }
+  const ins = await sb.from('cancel_requests').upsert({ profile_id: me.id, day: key }, { onConflict: 'profile_id,day' });
+  if (ins.error) { alert(ins.error.message); return; }
+  cancelReqs.push(key);
   await notify(admins, '🚨 Absage beantragt', `${me.name} möchte absagen: ${my.loc} · ${whenTxt(key, my)}\nGrund: ${reason.trim()}`, false, { cancel: true, pid: me.id, day: key, sid: sid || null });
   toast('Absage gesendet ✓ – ein Admin muss bestätigen');
+  render();
+  if (!document.getElementById('sheet').hidden) openDay(key, true);
 }
 async function confirmCancel(nid) {
   const n = notifs.find(x => x.id === nid);
@@ -2129,6 +2141,7 @@ async function confirmCancel(nid) {
   if (lg) ({ error } = await sb.rpc('admin_delete_log', { p_day: day, p_profile: pid }));
   if (!error && sh) ({ error } = await sb.from('shift_assignments').delete().eq('shift_id', sid).eq('profile_id', pid));
   if (error) { alert(error.message); return; }
+  await sb.from('cancel_requests').delete().eq('profile_id', pid).eq('day', day);
   await notify([pid], `Deine Absage bei ${en.loc} wurde bestätigt`, whenTxt(day, en));
   await loadAll();
   openNotifs();
