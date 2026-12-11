@@ -986,7 +986,7 @@ function openNotifs() {
       const closedTxt = sw ? ({ accepted: `✅ Übernommen von ${esc(sw.who || 'einem Kollegen')}`, cancelled: 'Der Tausch wurde zurückgezogen.', released: 'Vom Admin freigegeben.' }[sw.st] || 'Nicht mehr offen.') : 'Nicht mehr offen.';
       return `<div class="pill" style="display:block;${bg}">
         <b style="${col ? `color:${col};font-size:17px` : ''}">${esc(ttl)}</b>${n.read_at ? '' : ' <span style="color:var(--accent)">●</span>'}
-        <div class="time" style="${col ? 'color:var(--ink)' : ''}">${esc(n.body || '')}</div>
+        <div class="time" style="${k === 'red' ? 'color:#ff8a84;font-weight:600' : k === 'green' ? 'color:var(--ink)' : ''}">${esc(n.body || '').replace(/\b(BLUES|VFL)\b/g, (m) => `<b style="color:${m === 'BLUES' ? '#4da3ff' : '#ffa830'}">${m}</b>`)}</div>
         <div class="time">${new Date(n.created_at).toLocaleString('de-DE')}</div>
         ${n.ref_id && /Schichttausch gesucht/.test(n.title) ? (swaps.some(x => x.id === n.ref_id && x.rid !== me.id)
           ? `<button class="primary" style="margin-top:8px" data-takeswap="${n.ref_id}">Übernehmen</button>`
