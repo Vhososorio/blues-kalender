@@ -45,7 +45,7 @@ input[type=time],input[type=date],input[type=number],select{-webkit-appearance:n
 .dtabs button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .dot.ev{background:#ff375f}
 #toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:700;font-size:16px;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:90%;text-align:center}
-.dtabs button{font-size:13px!important;padding:9px 2px!important}
+.dtabs button{font-size:15px!important;padding:12px 2px!important}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{padding:8px 12px;border-radius:16px;background:var(--soft);box-shadow:none;font-size:14px;color:var(--ink)}
 .chips .lbl{width:100%;font-size:12px;color:var(--muted)}
@@ -94,9 +94,9 @@ header .who{font-size:13px;color:var(--muted)}
 .legend span{display:flex;align-items:center;gap:6px}
 
 .backdrop{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:20}
-.sheet{position:fixed;left:0;right:0;bottom:0;max-height:84vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--card);border-radius:24px 24px 0 0;z-index:21;padding:10px 18px calc(30px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.15);max-width:520px;margin:0 auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:93vh;min-height:72vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--card);border-radius:24px 24px 0 0;z-index:21;padding:10px 18px calc(30px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.15);max-width:520px;margin:0 auto}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
-.sh-title{font-size:20px;margin:0 0 4px;font-weight:700;text-transform:capitalize}
+.sh-title{font-size:24px;margin:0 0 4px;font-weight:700;text-transform:capitalize}
 .sub{font-size:15px;color:var(--muted);margin-bottom:14px}
 .section{margin-top:20px}
 .section h3{font-size:14px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:0 0 8px;font-weight:600}
@@ -203,8 +203,8 @@ header .who{font-size:13px;color:var(--muted)}
     </div>
     <div class="tab" id="tab-open" hidden><div class="card" id="openBox"></div></div>
     <div class="tab" id="tab-closing" hidden><div class="card" id="closeBox"></div></div>
-    <div class="tab" id="tab-admin" hidden><div class="card" id="adminBox"></div></div>
     <div class="tab" id="tab-more" hidden>
+      <div class="card" id="adminBox" style="margin-bottom:14px" hidden></div>
       <div id="pushBox" class="card" hidden></div>
       <div class="card" style="margin-top:14px"><button class="primary" id="logout2">Abmelden</button></div>
     </div>
@@ -412,7 +412,7 @@ async function loadAll() {
     sb.from('profiles').select('id,name').eq('active', true).order('name'),
     sb.from('shifts').select('id,location_id,day,start_time,end_time,needed,shift_assignments(profile_id,status,profiles(name))').eq('cancelled', false),
     sb.from('availability').select('day,status').eq('profile_id', me.id),
-    sb.from('notifications').select('id,title,body,read_at,created_at').eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50),
+    sb.from('notifications').select('id,title,body,read_at,created_at,needs_ack,ack_at').eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50),
     sb.from('work_logs').select('profile_id,day,location_id,start_time,end_time,profiles(name)'),
     sb.from('swap_requests').select('id,requester_id,day,location_id,start_time,end_time,requester:profiles!requester_id(name)').eq('status', 'open').order('day'),
     sb.from('meetings').select('id,title,day,start_time').order('day')
@@ -460,10 +460,12 @@ async function createMeeting(key) {
   const { error } = await sb.from('meetings').insert({ day: key, start_time: time, created_by: me.id });
   if (error) { alert(error.message); return; }
   const dayTxt = parseKey(key).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
-  await notify(people.filter(p => p.id !== me.id).map(p => p.id), 'Neue Kellnerversammlung',
+  const others = people.filter(p => p.id !== me.id).map(p => p.id);
+  await notify(others, 'Neue Kellnerversammlung',
     `${dayTxt} um ${time} Uhr. Einen Tag vorher bekommst du eine Erinnerung.`);
   await loadAll();
   openDay(key);
+  toast(`Versammlung angelegt ✓ ${others.length} Personen benachrichtigt`);
 }
 
 async function deleteMeeting(id, key) {
@@ -550,9 +552,9 @@ function renderSwaps() {
     }).join('');
 }
 
-async function notify(pids, title, body) {
+async function notify(pids, title, body, needsAck = false) {
   if (!pids.length) return;
-  await sb.from('notifications').insert(pids.map(pid => ({ profile_id: pid, title, body })));
+  await sb.from('notifications').insert(pids.map(pid => ({ profile_id: pid, title, body, needs_ack: needsAck })));
 }
 
 // ----- ações -----
@@ -594,7 +596,7 @@ async function cancelShift(id, key) {
   if (!s || !confirm('Diese Schicht absagen?')) return;
   const { error } = await sb.from('shifts').update({ cancelled: true }).eq('id', id);
   if (error) { alert(error.message); return; }
-  await notify(s.people.map(p => p.pid), 'Schicht abgesagt', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
+  await notify(s.people.map(p => p.pid), 'Deine Schicht fällt aus', `${s.loc} · ${s.day} ${s.start}–${s.end} · Bitte bestätigen.`, true);
   await loadAll();
   openDay(key);
 }
@@ -603,7 +605,7 @@ async function unassign(sid, pid, key) {
   const s = shifts.find(x => x.id === sid);
   const { error } = await sb.from('shift_assignments').delete().eq('shift_id', sid).eq('profile_id', pid);
   if (error) { alert(error.message); return; }
-  if (s) await notify([pid], 'Aus Schicht entfernt', `${s.loc} · ${s.day} ${s.start}–${s.end}`);
+  if (s) await notify([pid], 'Deine Schicht fällt aus', `${s.loc} · ${s.day} ${s.start}–${s.end} · Bitte bestätigen.`, true);
   await loadAll();
   openDay(key);
 }
@@ -720,7 +722,7 @@ async function claimShift(id, key) {
 }
 
 async function markAllRead() {
-  await sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('profile_id', me.id).is('read_at', null);
+  await sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('profile_id', me.id).eq('needs_ack', false).is('read_at', null);
   await loadAll();
   closeSheet();
 }
@@ -901,7 +903,9 @@ function openNotifs() {
     ? notifs.map(n => `<div class="pill" style="display:block">
         <b>${esc(n.title)}</b>${n.read_at ? '' : ' <span style="color:var(--accent)">●</span>'}
         <div class="time">${esc(n.body || '')}</div>
-        <div class="time">${new Date(n.created_at).toLocaleString('de-DE')}</div></div>`).join('')
+        <div class="time">${new Date(n.created_at).toLocaleString('de-DE')}</div>
+        ${n.needs_ack ? (n.ack_at ? '<div style="color:var(--ok);font-weight:700;margin-top:6px">✓ Bestätigt</div>'
+          : `<button class="primary" style="margin-top:8px" data-ack="${n.id}">Bestätigen</button>`) : ''}</div>`).join('')
     : '<div class="empty">Keine Benachrichtigungen.</div>';
   openSheet(`<div class="grab"></div><h2 class="sh-title">Benachrichtigungen</h2><div class="section">${list}</div>
     <button class="primary" style="margin-top:14px" data-markread="1">Alle als gelesen markieren</button>`);
@@ -931,7 +935,7 @@ function openYear(y) {
 async function refreshNotifs() {
   if (!me) return;
   const { data } = await sb.from('notifications')
-    .select('id,title,body,read_at,created_at')
+    .select('id,title,body,read_at,created_at,needs_ack,ack_at')
     .eq('profile_id', me.id).order('created_at', { ascending: false }).limit(50);
   const { data: sw } = await sb.from('swap_requests')
     .select('id,requester_id,day,location_id,start_time,end_time,requester:profiles!requester_id(name)')
@@ -1216,8 +1220,8 @@ async function deleteEvent(id) {
 let curTab = 'cal';
 function tabList() {
   const t = [['cal', '📅', 'Kalender'], ['plan', '🗓️', 'Meine Schicht']];
-  if (!isAdmin()) t.push(['open', '🔓', 'Schicht offen']);
-  if (isAdmin()) { t.unshift(['event', '🎤', 'Veranstaltung']); t.splice(2, 0, ['closing', '🧾', 'Tagesabschluss']); t.push(['admin', '🛠️', 'Verwaltung']); }
+  t.push(['open', '🔓', 'Schicht offen']);
+  if (isAdmin()) { t.unshift(['event', '🎤', 'Veranstaltung']); t.splice(2, 0, ['closing', '🧾', 'Tagesabschluss']); }
   return t;
 }
 function renderTabbar() {
@@ -1231,7 +1235,7 @@ function renderTabbar() {
 function showTab(k) {
   if (k !== 'more' && !tabList().some(t => t[0] === k)) k = 'cal';
   curTab = k;
-  ['event', 'cal', 'closing', 'plan', 'open', 'admin', 'more'].forEach(n => { document.getElementById('tab-' + n).hidden = n !== k; });
+  ['event', 'cal', 'closing', 'plan', 'open', 'more'].forEach(n => { document.getElementById('tab-' + n).hidden = n !== k; });
   document.querySelector('.wrap').scrollTop = 0;
   renderTabbar();
 }
@@ -1290,22 +1294,13 @@ function renderClosing() {
 // Verwaltung (admin): vagas abertas, fim do dia e reuniões
 function renderAdmin() {
   const box = document.getElementById('adminBox');
-  if (!me || !isAdmin()) { box.innerHTML = ''; return; }
+  if (!me || !isAdmin()) { box.innerHTML = ''; box.hidden = true; return; }
+  box.hidden = false;
   const today = iso(new Date());
-  const openByDay = {};
-  shifts.forEach(s => {
-    const n = s.needed - s.people.length;
-    if (n > 0 && s.day >= today) openByDay[s.day] = (openByDay[s.day] || 0) + n;
-  });
-  const openDays = Object.keys(openByDay).sort();
-  const recent = [...Array(7)].map((_, i) => iso(addDays(new Date(), -i))).filter(k => dayInfo(k).some(e => !e.open));
   const metUp = meetings.filter(m => m.day >= today).sort((a, b) => a.day.localeCompare(b.day));
-  const H = t => `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.6px;font-weight:600;margin-top:16px">${t}</h3>`;
-  box.innerHTML = `<p class="hint">Neue Schichten und Kellnerversammlung: im Kalender einen Tag antippen.</p>` +
-    H('Offene Schichten') +
-    (openSlots.length ? openRowsHTML() : '<div class="empty">Keine offenen Schichten.</div>') +
-    H('Kellnerversammlung') +
-    (metUp.length ? metUp.map(m => `<div class="prow2" data-day="${m.day}" style="cursor:pointer"><span class="grow"><b>${esc(fmtDay(m.day))}</b></span><span class="time" style="color:var(--muted)">${m.time} Uhr</span></div>`).join('') : '<div class="empty">Keine geplant.</div>');
+  box.innerHTML = `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink)">Kommende Kellnerversammlungen</h3>` +
+    (metUp.length ? metUp.map(m => `<div class="prow2" data-day="${m.day}" style="cursor:pointer"><span class="grow"><b>${esc(fmtDay(m.day))}</b></span><span class="time" style="color:var(--muted)">${m.time} Uhr</span></div>`).join('') : '<div class="empty">Keine geplant.</div>') +
+    `<p class="hint" style="margin-top:10px">Neue Versammlung: im Kalender einen Tag antippen → Versammlung.</p>`;
 }
 
 function nav(dir) {
@@ -1319,7 +1314,7 @@ function nav(dir) {
 }
 
 // ----- eventos -----
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   const t = e.target.closest('button, [data-day], [data-yearpick]');
   if (!t) return;
   if (t.id === 'bell') { openNotifs(); return; }
@@ -1335,6 +1330,12 @@ document.addEventListener('click', e => {
   if (t.dataset.loc) {
     formLoc = t.dataset.loc;
     document.querySelectorAll('#segLoc button').forEach(b => b.classList.toggle('on', b.dataset.loc === formLoc));
+    return;
+  }
+  if (t.dataset.ack) {
+    const { error } = await sb.rpc('ack_notification', { p_id: t.dataset.ack });
+    if (error) { alert(error.message); return; }
+    await loadAll(); openNotifs(); toast('Danke, bestätigt ✓');
     return;
   }
   if (t.dataset.closepick) { const v = document.getElementById('clDay').value; if (v) openClosing(v); return; }
