@@ -90,6 +90,9 @@ header .who{font-size:13px;color:var(--muted)}
 .wk{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;color:var(--muted);font-weight:600;margin-bottom:6px}
 #app:not([hidden]){min-height:100%;display:flex;flex-direction:column}
 #tab-cal:not([hidden]){flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:28px;position:relative;perspective:1400px}
+.icon.spin svg{animation:rot .8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+#refreshBtn{color:var(--ink)}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px}
 .d{aspect-ratio:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:12px;cursor:pointer;font-size:15px;font-weight:500;-webkit-tap-highlight-color:transparent}
 .d.out{color:var(--muted);opacity:.4}
@@ -152,6 +155,7 @@ header .who{font-size:13px;color:var(--muted)}
 <header>
   <h1>BLUES / VFL</h1>
   <span class="who" id="who"></span>
+  <button class="icon" id="refreshBtn" hidden aria-label="Aktualisieren"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
   <button class="icon" id="gear" data-tab="more" hidden aria-label="Einstellungen">⚙️</button>
   <button class="icon" id="bell" hidden aria-label="Benachrichtigungen">🔔<span class="badge" id="badge" hidden></span></button>
   <button id="logout" hidden style="display:none">Abmelden</button>
@@ -431,6 +435,7 @@ async function start(userId) {
   document.getElementById('logout').hidden = false;
   document.getElementById('bell').hidden = false;
   document.getElementById('gear').hidden = false;
+  document.getElementById('refreshBtn').hidden = false;
   document.getElementById('who').textContent = me.name + (isAdmin() ? ' · admin' : '');
   document.getElementById('wk').innerHTML = DAYS.map(d => `<div>${d}</div>`).join('');
   await loadAll();
@@ -1584,30 +1589,16 @@ document.addEventListener('input', e => {
   else if (e.target.closest && e.target.closest('#closingRows')) recalcClosing();
 });
 
-// ----- Puxar para baixo = atualizar (dados + nova versão da app) -----
+// ----- Botão de atualizar (dados + nova versão da app) -----
 (() => {
-  const wrap = document.querySelector('.wrap'), box = document.getElementById('ptr'), txt = document.getElementById('ptrTxt');
-  let y0 = null, d = 0, busy = false;
-  const sheetOpen = () => !document.getElementById('sheet').hidden;
-  wrap.addEventListener('touchstart', e => { y0 = (!busy && wrap.scrollTop <= 0 && !sheetOpen()) ? e.touches[0].clientY : null; d = 0; }, { passive: true });
-  wrap.addEventListener('touchmove', e => {
-    if (y0 === null) return;
-    d = e.touches[0].clientY - y0;
-    if (d > 0) {
-      if (d > (curTab === 'cal' ? 100 : 0)) { box.style.visibility = 'visible'; box.style.transition = 'none';
-      box.style.transform = `translateY(${Math.min(d, 150) - 60}px)`; }
-      txt.textContent = d > (curTab === 'cal' ? 140 : 80) ? '↑ Loslassen zum Aktualisieren' : '↓ Zum Aktualisieren ziehen';
-    }
-  }, { passive: true });
-  wrap.addEventListener('touchend', async () => {
-    if (y0 === null) return;
-    y0 = null; box.style.transition = '';
-    if (d > (curTab === 'cal' ? 140 : 80)) {
-      busy = true; box.style.transform = 'translateY(0)'; txt.textContent = 'Aktualisiere …';
-      try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (_) {}
-      // recarrega a página saltando a cache => apanha a versão mais recente
-      location.replace(location.pathname + '?v=' + Date.now());
-    } else { box.style.transform = 'translateY(-60px)'; box.style.visibility = 'hidden'; }
+  const btn = document.getElementById('refreshBtn');
+  let busy = false;
+  btn.addEventListener('click', async () => {
+    if (busy) return; busy = true;
+    btn.classList.add('spin');
+    try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (_) {}
+    // recarrega a página saltando a cache => apanha a versão mais recente
+    location.replace(location.pathname + '?v=' + Date.now());
   });
 })();
 
@@ -1659,7 +1650,7 @@ document.addEventListener('input', e => {
   });
 })();
 
-// ----- Wischen im Kalender: kurz hoch = nächster Monat, kurz runter = voriger Monat, lang runter = aktualisieren -----
+// ----- Wischen im Kalender: hoch = nächster Monat, runter = voriger Monat -----
 (function () {
   const area = document.querySelector('#tab-cal .card');
   if (!area) return;
@@ -1673,7 +1664,6 @@ document.addEventListener('input', e => {
     const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
     if (Math.abs(dy) < 35 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
     if (!document.getElementById('sheet').hidden) return;
-    if (dy > 0 && dy >= 140) return; // langes Ziehen nach unten = aktualisieren
     nav(dy > 0 ? 'prev' : 'next');
   }, { passive: true });
 })();
