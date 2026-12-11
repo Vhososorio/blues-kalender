@@ -666,14 +666,14 @@ async function setAvail(key, status) {
   openDay(key);
 }
 
-async function cancelShift(id, key) {
+async function cancelShift(id, key, msg) {
   const s = shifts.find(x => x.id === id);
-  if (!s || !confirm('Diese Schicht absagen?')) return;
+  if (!s || !confirm(msg || 'Diese Schicht absagen?')) return;
   const { error } = await sb.from('shifts').update({ cancelled: true }).eq('id', id);
   if (error) { alert(error.message); return; }
   await notify(s.people.map(p => p.pid).filter(id => id !== me.id), `🚨 Deine Schicht bei ${s.loc} fällt aus`, `${whenTxt(s.day, s)} · Bitte bestätigen.`, true);
   await loadAll();
-  if (!document.getElementById('sheet').hidden) openDay(key); else toast('Schicht abgesagt ✓');
+  if (!document.getElementById('sheet').hidden) openDay(key); else toast(msg ? 'Schicht gelöscht ✓' : 'Schicht abgesagt ✓');
 }
 
 async function unassign(sid, pid, key) {
@@ -1519,6 +1519,7 @@ function openRowsHTML() {
     if (!g.length) return '';
     return `<div style="margin-bottom:14px">` + g.map(o => `<div class="prow2"><span class="tag ${o.loc}">${o.loc}</span>
     <span class="grow"><b>${esc(fmtDay(o.day))}</b>${shiftTitles[o.sid] ? `<br><span style="font-weight:700">${esc(shiftTitles[o.sid])}</span>` : ''}<br><span style="color:var(--muted)">${rng(o)}${o.free > 1 ? ' · ' + o.free + ' Plätze' : ''}</span></span>
+    ${isAdmin() ? `<button class="danger" style="width:auto;padding:9px 11px;line-height:0" data-delopen="${o.sid}" data-key="${o.day}" aria-label="Schicht löschen" title="Schicht löschen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>` : ''}
     <button class="primary" style="width:auto" data-claim="${o.sid}" data-key="${o.day}">Übernehmen</button></div>`).join('') + `</div>`;
   }).join('');
 }
@@ -1648,6 +1649,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.delmeeting) { deleteMeeting(t.dataset.delmeeting, t.dataset.key); return; }
   if (t.dataset.reqswap) { requestSwap(t.dataset.reqswap); return; }
   if (t.dataset.cancelswap) { cancelSwap(t.dataset.cancelswap, t.dataset.key); return; }
+  if (t.dataset.delopen) { cancelShift(t.dataset.delopen, t.dataset.key, 'Diese offene Schicht löschen?'); return; }
   if (t.dataset.claimnotif) { claimFromNotif(t.dataset.claimnotif); return; }
   if (t.dataset.takeswap) { takeSwap(t.dataset.takeswap); return; }
   if (t.dataset.releaseswap) { releaseSwap(t.dataset.releaseswap); return; }
