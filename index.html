@@ -1568,15 +1568,15 @@ document.addEventListener('input', e => {
     if (y0 === null) return;
     d = e.touches[0].clientY - y0;
     if (d > 0) {
-      box.style.visibility = 'visible'; box.style.transition = 'none';
-      box.style.transform = `translateY(${Math.min(d, 110) - 60}px)`;
-      txt.textContent = d > 80 ? '↑ Loslassen zum Aktualisieren' : '↓ Zum Aktualisieren ziehen';
+      if (d > (curTab === 'cal' ? 100 : 0)) { box.style.visibility = 'visible'; box.style.transition = 'none';
+      box.style.transform = `translateY(${Math.min(d, 150) - 60}px)`; }
+      txt.textContent = d > (curTab === 'cal' ? 140 : 80) ? '↑ Loslassen zum Aktualisieren' : '↓ Zum Aktualisieren ziehen';
     }
   }, { passive: true });
   wrap.addEventListener('touchend', async () => {
     if (y0 === null) return;
     y0 = null; box.style.transition = '';
-    if (d > 80) {
+    if (d > (curTab === 'cal' ? 140 : 80)) {
       busy = true; box.style.transform = 'translateY(0)'; txt.textContent = 'Aktualisiere …';
       try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (_) {}
       // recarrega a página saltando a cache => apanha a versão mais recente
@@ -1633,9 +1633,9 @@ document.addEventListener('input', e => {
   });
 })();
 
-// ----- Wischen im Kalender: Monat wechseln -----
+// ----- Wischen im Kalender: kurz hoch = nächster Monat, kurz runter = voriger Monat, lang runter = aktualisieren -----
 (function () {
-  const area = document.getElementById('tab-cal');
+  const area = document.querySelector('#tab-cal .card');
   if (!area) return;
   let x0 = 0, y0 = 0, on = false;
   area.addEventListener('touchstart', e => {
@@ -1645,9 +1645,10 @@ document.addEventListener('input', e => {
   area.addEventListener('touchend', e => {
     if (!on) return; on = false;
     const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (Math.abs(dy) < 35 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
     if (!document.getElementById('sheet').hidden) return;
-    nav(dx > 0 ? 'next' : 'prev');
+    if (dy > 0 && dy >= 140) return; // langes Ziehen nach unten = aktualisieren
+    nav(dy > 0 ? 'prev' : 'next');
   }, { passive: true });
 })();
 </script>
