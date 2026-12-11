@@ -59,10 +59,10 @@ input[type=time],input[type=date],input[type=number],select{-webkit-appearance:n
 .chips button{padding:8px 12px;border-radius:16px;background:var(--soft);box-shadow:none;font-size:14px;color:var(--ink)}
 .chips .lbl{width:100%;font-size:12px;color:var(--muted)}
 .bigloc{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.bigloc .bl{height:56px;font-size:18px;font-weight:800;letter-spacing:.5px;color:#fff;border-radius:16px;opacity:.55;transition:opacity .15s,transform .15s}
+.bigloc .bl{height:56px;font-size:18px;font-weight:800;letter-spacing:.5px;color:#fff;border-radius:16px;opacity:.55;transition:opacity .15s}
 .bigloc .bl.BLUES{background:var(--blues)}
 .bigloc .bl.VFL{background:var(--vfl)}
-.bigloc .bl.on{opacity:1;transform:scale(1.03);outline:3px solid var(--ink)}
+.bigloc .bl.on{opacity:1;box-shadow:inset 0 0 0 3px var(--ink)}
 
 header{flex:none;z-index:5;background:var(--bg);padding:max(14px,env(safe-area-inset-top)) 18px 10px;display:flex;align-items:center;gap:10px}
 header h1{font-size:22px;margin:0;flex:1;font-weight:700;letter-spacing:-.3px}
@@ -117,7 +117,7 @@ header .who{font-size:13px;color:var(--muted)}
 .sheet.opening{animation:sheetUp .5s cubic-bezier(.22,.8,.3,1) both;transform-origin:50% 100%}
 .sheet.closing{animation:sheetDown .32s cubic-bezier(.5,0,.75,.4) both;transform-origin:50% 100%}
 .backdrop.opening{animation:fadeIn .4s both}.backdrop.closing{animation:fadeOut .3s both}
-.sheet{position:fixed;left:0;right:0;bottom:0;max-height:93vh;height:72vh;transition:height .35s cubic-bezier(.3,.8,.3,1);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--card);border-radius:24px 24px 0 0;z-index:21;padding:10px 18px calc(30px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.15);max-width:520px;margin:0 auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:93vh;height:72vh;contain:paint;transition:height .35s cubic-bezier(.3,.8,.3,1);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--card);border-radius:24px 24px 0 0;z-index:21;padding:10px 18px calc(30px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.15);max-width:520px;margin:0 auto}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
 .sh-title{font-size:24px;margin:0 0 4px;font-weight:700;text-transform:capitalize}
 .sub{font-size:15px;color:var(--muted);margin-bottom:14px}
@@ -128,10 +128,10 @@ header .who{font-size:13px;color:var(--muted)}
 .pill .pn{flex:1;font-weight:500}
 .grip{display:flex;align-items:center;justify-content:center;width:34px;height:34px;color:var(--muted);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;flex:none}
 .grip svg{width:18px;height:18px;fill:currentColor;pointer-events:none}
-.pill.droptarget{outline:3px dashed var(--accent);outline-offset:2px}
+.pill.droptarget{box-shadow:inset 0 0 0 3px var(--accent)}
 .pill .pn.open{color:var(--muted);font-style:italic}
 .pill .time{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
-.pill.me{outline:2px solid var(--accent)}
+.pill.me{box-shadow:inset 0 0 0 2px var(--accent)}
 .tag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;color:#fff;letter-spacing:.2px}
 .tag.BLUES{background:var(--blues)}
 .tag.VFL{background:var(--vfl)}
