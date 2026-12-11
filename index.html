@@ -54,7 +54,7 @@ input[type=time],input[type=date],input[type=number],select{-webkit-appearance:n
 .locbox.BLUES .slot{border-left-color:var(--blues);background:rgba(10,132,255,.12)!important}
 .locbox.VFL .slot{border-left-color:var(--vfl);background:rgba(255,159,10,.13)!important}
 #toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:700;font-size:16px;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:90%;text-align:center}
-.dtabs button{font-size:13px!important;padding:12px 2px!important;white-space:nowrap}
+.dtabs button{font-size:14px!important;padding:8px 2px!important;white-space:nowrap;line-height:1.2}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{padding:8px 12px;border-radius:16px;background:var(--soft);box-shadow:none;font-size:14px;color:var(--ink)}
 .chips .lbl{width:100%;font-size:12px;color:var(--muted)}
@@ -110,7 +110,14 @@ header .who{font-size:13px;color:var(--muted)}
 .legend span{display:flex;align-items:center;gap:6px}
 
 .backdrop{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:20}
-.sheet{position:fixed;left:0;right:0;bottom:0;max-height:93vh;min-height:72vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--card);border-radius:24px 24px 0 0;z-index:21;padding:10px 18px calc(30px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.15);max-width:520px;margin:0 auto}
+@keyframes sheetUp{0%{transform:translateY(100%) rotateX(14deg)}70%{transform:translateY(-1.5%) rotateX(0)}100%{transform:none}}
+@keyframes sheetDown{from{transform:none}to{transform:translateY(100%) rotateX(10deg)}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes fadeOut{from{opacity:1}to{opacity:0}}
+.sheet.opening{animation:sheetUp .5s cubic-bezier(.22,.8,.3,1) both;transform-origin:50% 100%}
+.sheet.closing{animation:sheetDown .32s cubic-bezier(.5,0,.75,.4) both;transform-origin:50% 100%}
+.backdrop.opening{animation:fadeIn .4s both}.backdrop.closing{animation:fadeOut .3s both}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:93vh;height:72vh;transition:height .35s cubic-bezier(.3,.8,.3,1);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;background:var(--card);border-radius:24px 24px 0 0;z-index:21;padding:10px 18px calc(30px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.15);max-width:520px;margin:0 auto}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
 .sh-title{font-size:24px;margin:0 0 4px;font-weight:700;text-transform:capitalize}
 .sub{font-size:15px;color:var(--muted);margin-bottom:14px}
@@ -119,7 +126,8 @@ header .who{font-size:13px;color:var(--muted)}
 
 .pill{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;background:var(--bg);margin-bottom:6px;font-size:15px}
 .pill .pn{flex:1;font-weight:500}
-.grip{font-size:22px;line-height:1;color:var(--muted);padding:6px 8px;margin:-6px -2px -6px -6px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.grip{display:flex;align-items:center;justify-content:center;width:34px;height:34px;color:var(--muted);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;flex:none}
+.grip svg{width:18px;height:18px;fill:currentColor;pointer-events:none}
 .pill.droptarget{outline:3px dashed var(--accent);outline-offset:2px}
 .pill .pn.open{color:var(--muted);font-style:italic}
 .pill .time{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -893,11 +901,10 @@ function dayHTML(key) {
   const av = myAvail[key];
   const admin = isAdmin();
   const tabs = [];
-  tabs.push(['create', 'Neuer Termin']);
-  tabs.push(['who', 'Wer arbeitet']);
+  tabs.push(['create', 'Termin<br>eintragen']);
+  tabs.push(['who', 'Wer<br>arbeitet']);
   if (admin && (parseKey(key).getDay() === 6 || meetings.some(m => m.day === key))) tabs.push(['meet', 'KV']);
-  if (admin) tabs.push(['newshift', 'Neue Schicht']);
-  if (admin) tabs.push(['shifts', 'Schichten']);
+  if (admin) tabs.push(['newshift', 'Schicht<br>eintragen']);
   if (!tabs.some(t => t[0] === dayTab)) dayTab = 'create';
 
   let h = `<div class="grab"></div>
@@ -915,10 +922,10 @@ function dayHTML(key) {
     });
     const working = list.filter(e => !e.open);
     h += `<div class="section"><h3>${admin ? 'Wer arbeitet' : 'Mein Tag'}</h3>`;
-    if (admin && working.length > 1) h += `<p class="hint" style="margin:0 0 10px">Zum Tauschen: ⠿ gedrückt halten und auf eine andere Person ziehen.</p>`;
+    if (admin && working.length > 1) h += `<p class="hint" style="margin:0 0 10px">Zum Tauschen: die Punkte links gedrückt halten und auf eine andere Person ziehen.</p>`;
     const pillHTML = e => `<div class="pill ${e.pid === me.id ? 'me' : ''}" style="flex-wrap:wrap" ${admin && !e.open ? `data-dragpid="${e.pid}" data-dragsid="${e.sid || ''}"` : ''}>
           <span class="tag ${e.loc}">${e.loc}</span>
-          ${admin && !e.open ? `<span class="grip" title="Ziehen zum Tauschen">⠿</span>` : ''}
+          ${admin && !e.open ? `<span class="grip" title="Ziehen zum Tauschen"><svg viewBox="0 0 18 18"><circle cx="6" cy="3" r="1.6"/><circle cx="12" cy="3" r="1.6"/><circle cx="6" cy="9" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="6" cy="15" r="1.6"/><circle cx="12" cy="15" r="1.6"/></svg></span>` : ''}
           <span class="pn" style="min-width:90px;font-size:20px;font-weight:700">${esc(e.name)}${shiftTitles[e.sid] ? `<br><span style="font-weight:400;color:var(--muted);font-size:14px">${esc(shiftTitles[e.sid])}</span>` : ''}</span>
           <span class="time" style="font-size:16px;font-weight:700;color:var(--ink);white-space:nowrap">${rng(e)}</span>
           ${admin && e.sid ? `<div style="flex-basis:100%;text-align:right"><button class="danger" style="width:auto;padding:6px 12px;font-size:13px" data-cancel="${e.sid}" data-key="${key}">Schicht absagen</button></div>` : ''}</div>`;
@@ -938,9 +945,10 @@ function dayHTML(key) {
       h += LOCS.map(l => {
         const g = openHere.filter(e => e.loc === l);
         if (!g.length) return '';
-        return `<div style="margin-bottom:14px">` + g.map(e => `<div class="pill"><span class="tag ${e.loc}">${e.loc}</span>
+        return `<div style="margin-bottom:14px">` + g.map(e => `<div class="pill" style="flex-wrap:wrap"><span class="tag ${e.loc}">${e.loc}</span>
         <span class="pn">${shiftTitles[e.sid] ? esc(shiftTitles[e.sid]) + '<br>' : ''}<span style="font-weight:400;color:var(--muted)">${rng(e)}</span></span>
-        <button class="primary" style="width:auto" data-claim="${e.sid}" data-key="${key}">Übernehmen</button></div>`).join('') + `</div>`;
+        ${admin ? '' : `<button class="primary" style="width:auto" data-claim="${e.sid}" data-key="${key}">Übernehmen</button>`}
+        ${admin ? `<div style="flex-basis:100%;display:flex;gap:8px"><select id="as-${e.sid}" style="flex:1"><option value="">Person wählen …</option>${[...people].sort((a, b) => (b.id === me.id) - (a.id === me.id)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><button class="primary" style="width:auto" data-assign="${e.sid}" data-key="${key}">Hinzufügen</button></div>` : ''}</div>`).join('') + `</div>`;
       }).join('');
       h += `</div>`;
     }
@@ -974,7 +982,7 @@ function dayHTML(key) {
 
   // ----- Aba (só admin): Neue Schicht -----
   if (dayTab === 'newshift' && admin) {
-    h += `<div class="section"><h3>Neue Schicht erstellen</h3><div class="stack">
+    h += `<div class="section"><h3>Neue Schicht eintragen</h3><div class="stack">
       ${LOCS.map(l => `<div class="locbox ${l}">
         <div class="lochead">${l}</div>
         <label>Name der Veranstaltung (optional)<input type="text" id="fTitle-${l}" maxlength="120" placeholder="${l === 'VFL' ? 'z. B. A-Jugend gegen FC Bocholt' : 'z. B. Name der Veranstaltung'}" autocomplete="off"></label>
@@ -998,7 +1006,7 @@ function dayHTML(key) {
     const hrs = [...Array(24).keys()].map(n => String(n).padStart(2, '0') + ':00');
     if (endSel !== '-' && endSel !== 'ende' && !hrs.includes(endSel)) hrs.push(endSel);
     const endOpts = `<option value="-" ${endSel === '-' ? 'selected' : ''}>– –</option><option value="ende" ${endSel === 'ende' ? 'selected' : ''}>bis Ende</option>` + hrs.map(t => `<option value="${t}" ${endSel === t ? 'selected' : ''}>${t}</option>`).join('');
-    h += `<div class="section"><h3>Neuen Termin erstellen</h3><div class="stack">
+    h += `<div class="section"><h3>Neuen Termin eintragen</h3><div class="stack">
       <div class="pill"><span class="pn"><b>${esc(me.name)}</b></span><span class="time">${my ? rng(my) : ''}</span></div>
       <div class="bigloc" id="segLoc"><button data-loc="BLUES" class="bl BLUES ${loc === 'BLUES' ? 'on' : ''}">BLUES</button><button data-loc="VFL" class="bl VFL ${loc === 'VFL' ? 'on' : ''}">VFL</button></div>
       <div class="row2">
@@ -1038,16 +1046,31 @@ function dayHTML(key) {
   return h;
 }
 
+let sheetTimer = null;
 function openSheet(html) {
+  const sh = document.getElementById('sheet'), bd = document.getElementById('backdrop');
+  clearTimeout(sheetTimer);
+  const wasHidden = sh.hidden || sh.classList.contains('closing');
   document.getElementById('sheetBody').innerHTML = html;
-  document.getElementById('sheet').hidden = false;
-  document.getElementById('backdrop').hidden = false;
+  sh.style.height = dayTab === 'newshift' ? '92vh' : '72vh';
+  sh.classList.remove('closing'); bd.classList.remove('closing');
+  sh.hidden = false; bd.hidden = false;
+  if (wasHidden) {
+    sh.style.transition = 'none';
+    sh.classList.remove('opening'); void sh.offsetWidth;
+    sh.classList.add('opening'); bd.classList.add('opening');
+    sheetTimer = setTimeout(() => { sh.classList.remove('opening'); bd.classList.remove('opening'); sh.style.transition = ''; }, 520);
+  }
 }
 function closeSheet() {
   openedDay = null;
-  document.getElementById('sheet').style.transform = '';
-  document.getElementById('sheet').hidden = true;
-  document.getElementById('backdrop').hidden = true;
+  const sh = document.getElementById('sheet'), bd = document.getElementById('backdrop');
+  if (sh.hidden) return;
+  clearTimeout(sheetTimer);
+  sh.style.transform = '';
+  sh.classList.remove('opening'); bd.classList.remove('opening');
+  sh.classList.add('closing'); bd.classList.add('closing');
+  sheetTimer = setTimeout(() => { sh.hidden = true; bd.hidden = true; sh.classList.remove('closing'); bd.classList.remove('closing'); sh.style.transition = ''; }, 320);
 }
 function openDay(key) {
   const keep = openedDay === key && !document.getElementById('sheet').hidden;
@@ -1807,7 +1830,7 @@ async function swapPeople(key, a, b) {
 (function () {
   let drag = null;
   const targetAt = (x, y) => { const el = document.elementFromPoint(x, y); const t = el && el.closest('.pill[data-dragpid]'); return t && t !== drag.pill ? t : null; };
-  const clean = () => { if (!drag) return; drag.ghost.remove(); drag.pill.style.opacity = ''; document.querySelectorAll('.droptarget').forEach(x => x.classList.remove('droptarget')); drag = null; };
+  const clean = () => { if (!drag) return; document.getElementById('sheet').style.overflowY = ''; drag.ghost.remove(); drag.pill.style.opacity = ''; document.querySelectorAll('.droptarget').forEach(x => x.classList.remove('droptarget')); drag = null; };
   document.addEventListener('pointerdown', e => {
     const g = e.target.closest && e.target.closest('.grip');
     if (!g) return;
@@ -1819,6 +1842,7 @@ async function swapPeople(key, a, b) {
     ghost.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;margin:0;opacity:.9;pointer-events:none;z-index:9999;box-shadow:0 10px 28px rgba(0,0,0,.45)`;
     document.body.appendChild(ghost);
     pill.style.opacity = '.35';
+    const sh = document.getElementById('sheet'); sh.style.overflowY = 'hidden';
     drag = { pill, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top };
     try { g.setPointerCapture(e.pointerId); } catch (_) {}
   });
@@ -1840,6 +1864,8 @@ async function swapPeople(key, a, b) {
     if (b) swapPeople(selected, a, b);
   });
   document.addEventListener('pointercancel', clean);
+  document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchstart', e => { if (e.target.closest && e.target.closest('.grip')) e.preventDefault(); }, { passive: false });
 })();
 </script>
 </body>
