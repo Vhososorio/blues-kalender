@@ -901,6 +901,33 @@ function render() {
   renderTabbar();
 }
 
+let editPid = null, edLoc = 'BLUES', addLocSel = 'BLUES';
+const endOptsFor = sel => {
+  const hrs = [...Array(24).keys()].map(n => String(n).padStart(2, '0') + ':00');
+  if (sel !== '-' && sel !== 'ende' && !hrs.includes(sel)) hrs.push(sel);
+  return `<option value="-" ${sel === '-' ? 'selected' : ''}>– –</option><option value="ende" ${sel === 'ende' ? 'selected' : ''}>bis Ende</option>` + hrs.map(t => `<option value="${t}" ${sel === t ? 'selected' : ''}>${t}</option>`).join('');
+};
+const locBtns = (cur, attr) => `<div class="bigloc">${LOCS.map(l => `<button ${attr}="${l}" class="bl ${l} ${cur === l ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+function editorHTML(e, key) {
+  const endSel = e.oe ? 'ende' : (e.end === e.start ? '-' : e.end);
+  return `<div class="card" style="margin:-2px 0 12px;padding:12px;border:1px solid var(--line)">
+    <div id="edLoc">${locBtns(edLoc, 'data-edloc')}</div>
+    <div class="row2" style="margin-top:10px"><label>Beginn<input type="time" id="edStart" value="${e.start}"></label>
+      <label>Ende (optional)<select id="edEnd">${endOptsFor(endSel)}</select></label></div>
+    <button class="primary" style="margin-top:10px" data-edsave="${e.pid}" data-sid="${e.sid || ''}">Speichern</button>
+    <button class="danger" style="margin-top:8px;width:100%" data-edremove="${e.pid}" data-sid="${e.sid || ''}">Aus diesem Tag entfernen</button>
+    <button class="ghost" style="margin-top:4px;width:100%" data-edclose="1">Abbrechen</button></div>`;
+}
+function addFormHTML(key) {
+  const wd = parseKey(key).getDay(), def = (wd === 0 || wd === 6) ? '15:00' : '17:00';
+  const free = people.filter(p => !dayInfo(key).some(e => !e.open && e.pid === p.id)).sort((a, b) => a.name.localeCompare(b.name));
+  return `<div class="section"><h3>Person hinzufügen</h3><div class="stack">
+    <select id="addPid"><option value="">Person wählen …</option>${free.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
+    <div id="addLoc">${locBtns(addLocSel, 'data-addloc')}</div>
+    <div class="row2"><label>Beginn<input type="time" id="addStart" value="${def}"></label>
+      <label>Ende (optional)<select id="addEnd" data-touched="0">${endOptsFor(def >= '18:00' ? 'ende' : '-')}</select></label></div>
+    <button class="primary" data-addgo="${key}">Hinzufügen</button></div></div>`;
+}
 function dayHTML(key) {
   const d = parseKey(key);
   const list = dayInfo(key);
@@ -935,7 +962,7 @@ function dayHTML(key) {
           ${admin && !e.open ? `<span class="grip" title="Ziehen zum Tauschen"><svg viewBox="0 0 18 18"><circle cx="6" cy="3" r="1.6"/><circle cx="12" cy="3" r="1.6"/><circle cx="6" cy="9" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="6" cy="15" r="1.6"/><circle cx="12" cy="15" r="1.6"/></svg></span>` : ''}
           <span class="pn" style="min-width:90px;font-size:20px;font-weight:700">${esc(e.name)}${shiftTitles[e.sid] ? `<br><span style="font-weight:400;color:var(--muted);font-size:14px">${esc(shiftTitles[e.sid])}</span>` : ''}</span>
           <span class="time" style="font-size:16px;font-weight:700;color:var(--ink);white-space:nowrap">${rng(e)}</span>
-          ${admin && e.sid ? `<div style="flex-basis:100%;text-align:right"><button class="danger" style="width:auto;padding:6px 12px;font-size:13px" data-cancel="${e.sid}" data-key="${key}">Schicht absagen</button></div>` : ''}</div>`;
+          ${admin && !e.open ? `<div style="flex-basis:100%;display:flex;justify-content:flex-end;gap:8px"><button class="ghost" style="width:auto;padding:6px 12px;font-size:14px" data-edit="${e.pid}" data-sid="${e.sid || ''}">✎ Bearbeiten</button>${e.sid ? `<button class="danger" style="width:auto;padding:6px 12px;font-size:13px" data-cancel="${e.sid}" data-key="${key}">Schicht absagen</button>` : ''}</div>` : ''}</div>${admin && editPid === e.pid ? editorHTML(e, key) : ''}`;
     if (working.length) {
       h += LOCS.map(l => {
         const g = working.filter(e => e.loc === l);
@@ -946,6 +973,7 @@ function dayHTML(key) {
       h += `<div class="empty">${admin ? 'An diesem Tag arbeitet noch niemand.' : 'An diesem Tag hast du keine Schicht.'}</div>`;
     }
     h += `</div>`;
+    if (admin) h += addFormHTML(key);
     const openHere = list.filter(e => e.open && e.sid);
     if (openHere.length) {
       h += `<div class="section"><h3>Offene Schichten</h3>`;
@@ -1081,7 +1109,7 @@ function closeSheet() {
 }
 function openDay(key) {
   const keep = openedDay === key && !document.getElementById('sheet').hidden;
-  if (!keep) dayTab = 'create';
+  if (!keep) { dayTab = 'create'; editPid = null; }
   openedDay = key;
   selected = key;
   formLoc = (logs.find(l => l.day === key && l.pid === me.id) || {}).loc || formLoc;
@@ -1091,7 +1119,7 @@ function openDay(key) {
   syncAllSlots();
 }
 function notifKind(title) {
-  if (/fällt aus|gesucht|getauscht|Wir brauchen/i.test(title)) return 'red';
+  if (/fällt aus|gesucht|getauscht|geändert|Wir brauchen/i.test(title)) return 'red';
   if (/übernommen|angenommen|bestätigt/i.test(title)) return 'green';
   return '';
 }
@@ -1649,6 +1677,13 @@ document.addEventListener('click', async e => {
   if (t.dataset.delmeeting) { deleteMeeting(t.dataset.delmeeting, t.dataset.key); return; }
   if (t.dataset.reqswap) { requestSwap(t.dataset.reqswap); return; }
   if (t.dataset.cancelswap) { cancelSwap(t.dataset.cancelswap, t.dataset.key); return; }
+  if (t.dataset.edit) { editPid = editPid === t.dataset.edit ? null : t.dataset.edit; const en = dayInfo(selected).find(x => !x.open && x.pid === t.dataset.edit); if (en) edLoc = en.loc; openDay(selected); return; }
+  if (t.dataset.edclose) { editPid = null; openDay(selected); return; }
+  if (t.dataset.edloc) { edLoc = t.dataset.edloc; document.querySelectorAll('#edLoc button').forEach(b => b.classList.toggle('on', b.dataset.edloc === edLoc)); return; }
+  if (t.dataset.addloc) { addLocSel = t.dataset.addloc; document.querySelectorAll('#addLoc button').forEach(b => b.classList.toggle('on', b.dataset.addloc === addLocSel)); return; }
+  if (t.dataset.edsave) { adminSaveEntry(selected, t.dataset.edsave, t.dataset.sid); return; }
+  if (t.dataset.edremove) { adminRemoveEntry(selected, t.dataset.edremove, t.dataset.sid); return; }
+  if (t.dataset.addgo) { adminAddEntry(t.dataset.addgo); return; }
   if (t.dataset.delopen) { cancelShift(t.dataset.delopen, t.dataset.key, 'Diese offene Schicht löschen?'); return; }
   if (t.dataset.claimnotif) { claimFromNotif(t.dataset.claimnotif); return; }
   if (t.dataset.takeswap) { takeSwap(t.dataset.takeswap); return; }
@@ -1846,6 +1881,8 @@ async function swapPeople(key, a, b) {
   if (!!a.sid !== !!b.sid) { alert('Bitte nur Schichten mit Schichten oder Termine mit Terminen tauschen.'); return; }
   if (a.sid && a.sid === b.sid) { alert('Diese beiden Personen sind in derselben Schicht.'); return; }
   if (!confirm(`${ia.name} (${ia.loc}, ${whenTime(ia)}) und ${ib.name} (${ib.loc}, ${whenTime(ib)}) tauschen?\nBeide bekommen eine Benachrichtigung und müssen bestätigen.`)) return;
+  const oldRects = {};
+  [a.pid, b.pid].forEach(pid => { const el = document.querySelector(`.pill[data-dragpid="${pid}"]`); if (el) oldRects[pid] = el.getBoundingClientRect(); });
   if (a.sid) {
     let r = await sb.from('shift_assignments').update({ shift_id: b.sid }).eq('shift_id', a.sid).eq('profile_id', a.pid);
     if (r.error) { alert(r.error.message); await loadAll(); return; }
@@ -1860,6 +1897,16 @@ async function swapPeople(key, a, b) {
   if (b.pid !== me.id) { const [t, bd] = msg(ib, ia); await notify([b.pid], t, bd, true); }
   await loadAll();
   openDay(key);
+  [a.pid, b.pid].forEach((pid, i) => {
+    const el = document.querySelector(`.pill[data-dragpid="${pid}"]`), o = oldRects[pid];
+    if (!el || !o) return;
+    const n = el.getBoundingClientRect();
+    el.style.position = 'relative'; el.style.zIndex = '5';
+    el.animate([
+      { transform: `translate(${o.left - n.left}px, ${o.top - n.top}px) scale(1.03)`, boxShadow: '0 10px 26px rgba(0,0,0,.5)' },
+      { transform: 'none', boxShadow: '0 0 0 rgba(0,0,0,0)' }
+    ], { duration: 650, easing: 'cubic-bezier(.45,.05,.2,1)' }).onfinish = () => { el.style.position = ''; el.style.zIndex = ''; };
+  });
   toast('Getauscht ✓ – beide wurden benachrichtigt');
 }
 
@@ -1903,6 +1950,65 @@ async function swapPeople(key, a, b) {
   document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
   document.addEventListener('touchstart', e => { if (e.target.closest && e.target.closest('.grip')) e.preventDefault(); }, { passive: false });
 })();
+
+// ----- Admin: controlo total em "Wer arbeitet" (adicionar / editar / remover pessoas) -----
+const readTimes = (sId, eId) => {
+  const s = document.getElementById(sId).value, ev = document.getElementById(eId).value;
+  return { start: s, end: ev === '-' ? s : (ev === 'ende' ? '04:00' : ev), oe: ev === 'ende' };
+};
+async function adminAddEntry(key) {
+  const pid = document.getElementById('addPid').value;
+  if (!pid) { alert('Bitte zuerst eine Person wählen.'); return; }
+  const t = readTimes('addStart', 'addEnd');
+  if (!t.start) { alert('Bitte die Beginn-Zeit eintragen.'); return; }
+  const { error } = await sb.rpc('admin_set_log', { p_day: key, p_profile: pid, p_loc: addLocSel, p_start: t.start, p_end: t.end, p_open_end: t.oe });
+  if (error) { alert(error.message); return; }
+  if (pid !== me.id) await notify([pid], `Neue Schicht bei ${addLocSel}`, whenTxt(key, t));
+  await loadAll();
+  openDay(key);
+  toast('Person hinzugefügt ✓');
+}
+async function adminSaveEntry(key, pid, sid) {
+  const old = dayInfo(key).find(e => !e.open && e.pid === pid);
+  const t = readTimes('edStart', 'edEnd');
+  if (!old || !t.start) { alert('Bitte die Beginn-Zeit eintragen.'); return; }
+  let notifyIds = [pid];
+  if (sid) {
+    const sh = shifts.find(x => x.id === sid);
+    if (sh && sh.people.length > 1 && !confirm('In dieser Schicht sind mehrere Personen. Die Änderung gilt für alle. Fortfahren?')) return;
+    const { error } = await sb.from('shifts').update({ location_id: edLoc, start_time: t.start, end_time: t.end, open_end: t.oe }).eq('id', sid);
+    if (error) { alert(error.message); return; }
+    if (sh) notifyIds = sh.people.map(p => p.pid);
+  } else {
+    const { error } = await sb.rpc('admin_set_log', { p_day: key, p_profile: pid, p_loc: edLoc, p_start: t.start, p_end: t.end, p_open_end: t.oe });
+    if (error) { alert(error.message); return; }
+  }
+  await notify(notifyIds.filter(id => id !== me.id), `Deine Schicht bei ${edLoc} wurde geändert`, `${whenTxt(key, t)} · Vorher: ${old.loc}, ${whenTime(old)} · Bitte bestätigen.`, true);
+  editPid = null;
+  await loadAll();
+  openDay(key);
+  toast('Gespeichert ✓');
+}
+async function adminRemoveEntry(key, pid, sid) {
+  const old = dayInfo(key).find(e => !e.open && e.pid === pid);
+  if (!old || !confirm(`${old.name} aus diesem Tag entfernen?`)) return;
+  if (sid) {
+    const { error } = await sb.from('shift_assignments').delete().eq('shift_id', sid).eq('profile_id', pid);
+    if (error) { alert(error.message); return; }
+  } else {
+    const { error } = await sb.rpc('admin_delete_log', { p_day: key, p_profile: pid });
+    if (error) { alert(error.message); return; }
+  }
+  if (pid !== me.id) await notify([pid], `🚨 Deine Schicht bei ${old.loc} fällt aus`, `${whenTxt(key, old)} · Bitte bestätigen.`, true);
+  editPid = null;
+  await loadAll();
+  openDay(key);
+  toast('Entfernt ✓');
+}
+document.addEventListener('change', e => {
+  if (e.target.id === 'addStart') { const en = document.getElementById('addEnd'); if (en && en.dataset.touched !== '1') en.value = e.target.value >= '18:00' ? 'ende' : '-'; }
+  if (e.target.id === 'addEnd') e.target.dataset.touched = '1';
+});
 </script>
 </body>
 </html>
