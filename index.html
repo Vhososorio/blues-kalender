@@ -597,7 +597,7 @@ async function deleteHours(key) {
   const { error } = await sb.from('work_logs').delete().eq('profile_id', me.id).eq('day', key);
   if (error) { alert(error.message); return; }
   await loadAll();
-  openDay(key);
+  if (!document.getElementById('sheet').hidden) openDay(key); else toast('Eintrag gelöscht ✓');
 }
 
 async function setAvail(key, status) {
@@ -1325,7 +1325,8 @@ function renderPlan() {
     <span class="grow"><b>${esc(fmtDay(e.day))}</b>${shiftTitles[e.sid] ? `<br><span style="color:var(--muted)">${esc(shiftTitles[e.sid])}</span>` : ''}</span><span class="time" style="color:var(--muted)">${e.start}–${e.end}</span>
     ${upcoming ? `<div style="flex-basis:100%;display:flex;gap:8px;justify-content:flex-end">
       <button class="ghost" style="width:auto;padding:8px 14px" data-reqswap="${e.day}">Tauschen</button>
-      ${isAdmin() && e.sid ? `<button class="danger" style="width:auto;padding:8px 14px" data-cancel="${e.sid}" data-key="${e.day}">Schicht absagen</button>` : ''}</div>` : ''}</div>`;
+      ${isAdmin() && e.sid ? `<button class="danger" style="width:auto;padding:8px 14px" data-cancel="${e.sid}" data-key="${e.day}">Schicht absagen</button>` : ''}
+      ${!e.sid ? `<button class="danger" style="width:auto;padding:8px 14px" data-dellog="${e.day}">Absagen</button>` : ''}</div>` : ''}</div>`;
   const up = all.filter(e => e.day >= today);
   const past = all.filter(e => e.day < today).reverse().slice(0, 10);
   box.innerHTML = `<h3 class="hint" style="text-transform:uppercase;letter-spacing:.4px;font-weight:700;color:var(--ink)">Kommende Schichten</h3>` +
@@ -1447,6 +1448,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.del) { deleteHours(t.dataset.del); return; }
   if (t.dataset.av) { setAvail(t.dataset.key, t.dataset.av); return; }
   if (t.dataset.create) { createShift(t.dataset.create); return; }
+  if (t.dataset.dellog) { deleteHours(t.dataset.dellog); return; }
   if (t.dataset.cancel) { cancelShift(t.dataset.cancel, t.dataset.key); return; }
   if (t.dataset.unassign) { unassign(t.dataset.unassign, t.dataset.pid, t.dataset.key); return; }
   if (t.dataset.assign) { assignTo(t.dataset.assign, t.dataset.key); return; }
