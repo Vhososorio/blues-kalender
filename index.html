@@ -980,7 +980,7 @@ function openNotifs() {
     ? notifs.map(n => {
       const k = notifKind(n.title || '');
       const col = k === 'red' ? '#ff6961' : k === 'green' ? '#30d158' : '';
-      const bg = k === 'red' ? 'background:rgba(255,69,58,.14);border:1px solid rgba(255,69,58,.55);' : k === 'green' ? 'background:rgba(48,209,88,.13);border:1px solid rgba(48,209,88,.5);' : '';
+      const bg = '';
       const ttl = (k === 'red' && !/^🚨/.test(n.title) ? '🚨 ' : k === 'green' && !/^✅/.test(n.title) ? '✅ ' : '') + n.title;
       const sw = n.ref_id ? swapStatus[n.ref_id] : null;
       const closedTxt = sw ? ({ accepted: `✅ Übernommen von ${esc(sw.who || 'einem Kollegen')}`, cancelled: 'Der Tausch wurde zurückgezogen.', released: 'Vom Admin freigegeben.' }[sw.st] || 'Nicht mehr offen.') : 'Nicht mehr offen.';
